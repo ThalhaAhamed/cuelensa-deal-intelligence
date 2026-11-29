@@ -55,7 +55,7 @@ Prepare with client and product research, get compact cues as the conversation u
 | Meeting assistant | Use a wake phrase, usually **Hey MIA**, to ask about the selected client, search connected product docs, or log a follow-up. |
 | Client Lens only | Use local English recognition on shared tab audio in a supported desktop browser. This mode produces live cues without saving a transcript or report. |
 | Private Client Lens for Google Meet | Open a private Windows cue from Chrome. Click **View source** to open evidence in a separate box. [Install Client Lens](browser-extension/README.md) |
-| Reports | Review transcript-backed observations, evidence, and proposed next steps. Track follow-ups and export Markdown. |
+| Reports | Review transcript-backed observations and explicit commitments with speaker quotes. Compare corrected terms with the raw transcript, track follow-ups, and export Markdown. |
 
 Cuelensa connects to a trusted, read-only product documentation MCP tool. In Prepare, you can also approve client-specific documents as sources for live coaching. [Integrations](docs/integrations.md)
 

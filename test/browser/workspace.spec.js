@@ -90,9 +90,9 @@ test("profile, brief, document, toggle, compact overlay, report, and deletion wo
   await expect(page.getByText("What prompted you to look at this now?", { exact: true }).first()).toBeVisible();
   const [client] = await (await request.get(origin + "/api/clients")).json();
   await page.locator("#fileInput").setInputFiles({
-    name: "Fictional security guide.txt", mimeType: "text/plain", buffer: Buffer.from("Our SSO integration uses SAML authentication."),
+    name: "Fictional integration guide.txt", mimeType: "text/plain", buffer: Buffer.from("Live transcript updates are delivered to a webhook."),
   });
-  await page.getByRole("button", { name: "Approve source for Fictional security guide.txt" }).click();
+  await page.getByRole("button", { name: "Approve source for Fictional integration guide.txt" }).click();
   await expect(page.getByText("Approved source", { exact: true })).toBeVisible();
   await page.getByRole("textbox", { name: "Meeting link", exact: true }).fill("https://meet.google.com/abc-defg-hij");
   await page.getByRole("textbox", { name: "Your meeting name", exact: true }).fill("Demo Presenter");
@@ -109,7 +109,7 @@ test("profile, brief, document, toggle, compact overlay, report, and deletion wo
   expect(dispatch.audio_required).toBe(true);
   const callback = new URL(dispatch.live_transcription_required.webhook_url);
   const webhook = await request.post(origin + callback.pathname + callback.search, {
-    data: { bot_id: "browser-fixture-bot", speakerName: "Fictional Contact", utterance: "Does your SSO integration use SAML authentication?" },
+    data: { bot_id: "browser-fixture-bot", speakerName: "Fictional Contact", utterance: "How do we get live transcript updates via web hook? We need a 2 2nd latency target." },
   });
   expect(webhook.ok()).toBeTruthy();
   const sourceButton = overlay.getByRole("link", { name: "View source", exact: true });
@@ -118,12 +118,17 @@ test("profile, brief, document, toggle, compact overlay, report, and deletion wo
   const detailsEvent = overlay.waitForEvent("popup");
   await sourceButton.click();
   const details = await detailsEvent;
-  await expect(details.getByRole("dialog")).toContainText("Our SSO integration uses SAML authentication.");
+  await expect(details.getByRole("dialog")).toContainText("Live transcript updates are delivered to a webhook.");
   await details.close();
   await page.getByRole("button", { name: "End call & build report" }).click();
   await expect(page.getByRole("button", { name: "Download report" })).toBeVisible();
   await expect(page.locator(".report-narrative")).toContainText("1-turn call with Browser Test Company");
   await expect(page.getByRole("heading", { name: "Technical sources", exact: true })).toBeVisible();
+  await expect(page.getByText("No agreed follow-ups were captured.")).toBeVisible();
+  await page.getByText("Corrected transcript (1 line)", { exact: true }).click();
+  await expect(page.locator(".report-transcript").getByText(/We need a two-second latency target/)).toBeVisible();
+  await page.getByText("Raw transcript (1 line)", { exact: true }).click();
+  await expect(page.locator(".report-transcript").getByText(/We need a 2 2nd latency target/)).toBeVisible();
   const reportAxe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
   expect(reportAxe.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(node => node.target) }))).toEqual([]);
   const reportId = new URL(page.url()).searchParams.get("session");

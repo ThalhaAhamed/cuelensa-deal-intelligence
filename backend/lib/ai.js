@@ -6,6 +6,7 @@ import { createGemini } from "./providers/gemini.js";
 import { createClaude } from "./providers/claude.js";
 import { setting } from "./settings.js";
 import { findTechnicalSource } from "./technical-sources.js";
+import { agreedFollowUps, reportCorrections } from "./report-evidence.js";
 import { websiteCallCue, websiteContext, websiteQuestions } from "./website-context.js";
 
 let provider, previousConfig;
@@ -142,6 +143,19 @@ export function transcriptStats(transcript) {
 }
 
 export async function generateReport({ c, kb, transcript, signals, localOnly = false }) {
+  const correct = reportCorrections(c);
+  const nextSteps = agreedFollowUps(transcript, correct);
+  const reportTranscript = transcript.map(line => {
+    const corrected = correct(line.text);
+    return corrected === line.text ? line : { ...line, corrected_text: corrected };
+  });
+  // Analyze any lines live coaching did not cover, including recovered recordings and calls with Lens off.
+  const evidenceKey = ({ speaker, quote }) => JSON.stringify([speaker, quote]);
+  const covered = new Set(signals.map(evidenceKey));
+  const unreviewed = transcript.filter(line => !covered.has(evidenceKey({ speaker: line.speaker, quote: line.text })));
+  const reportSignals = [...signals, ...offline.analyzeLive({ newUtterances: unreviewed }).signals];
+  const readableSignals = reportSignals.map(signal => ({ ...signal, quote: correct(signal.quote || "") }));
+  const readable = reportTranscript.map(line => ({ ...line, text: line.corrected_text ?? line.text }));
   const st = transcriptStats(transcript);
   const out = !transcript.length || localOnly || c.local_only ? null : await ask({
     schema: PostCallReport,
@@ -155,16 +169,20 @@ ${JSON.stringify(kb)}
 </pre_call_knowledge_base>
 </background_only>
 <transcript lines="${st.lines}" substantive_lines="${st.substantive}" distinct_speakers="${st.speakers}">
-${transcript.map((u) => `[${u.speaker}${u.role === "rep" ? " (rep)" : u.role === "agent" ? " (MIA assistant)" : ""}] ${u.text}`).join("\n")}
+${readable.map((u) => `[${u.speaker}${u.role === "rep" ? " (rep)" : u.role === "agent" ? " (MIA assistant)" : ""}] ${u.text}`).join("\n")}
 </transcript>
-<signals_flagged_live>
-${signals.map((s) => `${s.type}: ${s.summary} - "${s.quote}"`).join("\n")}
-</signals_flagged_live>
+<transcript_signals>
+${readableSignals.map((s) => `${s.type}: ${s.summary} - "${s.quote}"`).join("\n")}
+</transcript_signals>
+<explicit_commitments>
+${JSON.stringify(nextSteps)}
+</explicit_commitments>
 
 Write the post-call report for THIS call.
 Grounding rules:
 - Requirements, pain points, objections, buying signals and insights must come from the transcript. Every
-  requirement's evidence must be a verbatim transcript quote. Do not present anything from the background as
+  requirement's evidence must be an exact excerpt of what the client said in the supplied transcript, with no speaker
+  label or added quotation marks. Do not present anything from the background as
   discussed; if a background item matters and was not covered, list it under risks as "not covered on this call".
 - Public website evidence can inform a proposed follow-up or a question to verify. Do not add website-derived claims
   as confirmed client facts, agreed commitments, transcript evidence, or email content.
@@ -174,10 +192,18 @@ Grounding rules:
   misspelled product name) or only one speaker was captured; poor = most lines are unintelligible or meaningless.
   Ordinary speech-to-text slips do not make a transcript poor. If it is poor, say so first in the executive summary,
   keep the lists short, and keep conversion_likelihood near the pre-call baseline (40-55).
-Then include: objection status, risks, dated next steps with owners, a short follow-up email in the rep's voice that
-only references what was actually discussed, a 0-100 conversion likelihood, and 2-4 coaching notes.`,
+Then include objection status, risks, a short follow-up email in the rep's voice, a 0-100 conversion likelihood and 2-4
+coaching notes. The email may recap the discussion and the explicit commitments above. Never invent an agreement,
+promised action, owner or deadline.`,
   });
-  return { report: out || offline.buildReport({ client: c, transcript, signals }), engine: out ? engine() : "offline" };
+  const report = out || offline.buildReport({ client: c, transcript: readable, signals: readableSignals });
+  if (out) {
+    report.client_requirements = report.client_requirements.filter(({ evidence }) => {
+      const quote = evidence.trim();
+      return quote && readable.some(line => line.role === "client" && line.text.includes(quote));
+    });
+  }
+  return { report: { ...report, next_steps: nextSteps }, engine: out ? engine() : "offline", reportTranscript, reportSignals };
 }
 
 export async function updateProfile({ c, report }) {

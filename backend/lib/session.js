@@ -313,7 +313,7 @@ class Session {
     await this.analysis;
     await this.analyze();
     const { c, kb } = this.researchContext(await getClient(this.client.id));
-    const { report, engine } = await generateReport({ c, kb, transcript: this.transcript, signals: this.signals });
+    const { report, engine, reportTranscript, reportSignals } = await generateReport({ c, kb, transcript: this.transcript, signals: this.signals });
 
     // Knowledge-base loop: fold this meeting into the client's long-term profile.
     const fresh = await getClient(this.client.id);
@@ -321,7 +321,7 @@ class Session {
 
     this.meeting = await saveMeeting({
       id: this.id, client_id: this.client.id, source: this.source, started_at: this.started_at,
-      ended_at: endedAt, transcript: this.transcript, signals: this.signals,
+      ended_at: endedAt, transcript: reportTranscript, signals: reportSignals,
       ...(this.transcriptSource && { transcript_source: this.transcriptSource }),
       suggestions: this.suggestions, suppressed_suggestions: this.droppedSuggestions,
       kb, report, report_engine: engine, profile_after: profile,
