@@ -12,8 +12,9 @@ COPY --from=dependencies /app/package.json ./
 COPY --from=dependencies /app/node_modules ./node_modules/
 COPY --from=dependencies --chown=1000:1000 /app/data ./data/
 COPY server.js ./
-COPY lib/ ./lib/
-COPY public/ ./public/
+COPY backend/ ./backend/
+COPY frontend/public/ ./frontend/public/
+COPY assets/branding/ ./assets/branding/
 
 ENV NODE_ENV=production MIA_LISTEN_HOST=0.0.0.0 MIA_DATA_DIR=/app/data PORT=4000 HOME=/app/data PATH=/nodejs/bin:/usr/bin
 USER 1000:1000

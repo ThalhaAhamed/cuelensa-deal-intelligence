@@ -4,12 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { test } from "node:test";
-import { pinnedLookup, resolvePublicHost, websiteUrl } from "../lib/website-fetch.js";
-import { crawlWebsite, WEBSITE_PAGE_LIMIT } from "../lib/website-index.js";
-import { clearWebsiteKnowledge, createWebsiteJobs, queueWebsiteCrawl, websiteState } from "../lib/website-jobs.js";
-import { websiteContext } from "../lib/website-context.js";
-import { analyzeLive, buildReport } from "../lib/heuristic.js";
-import { analyzeLive as analyzeCall, generateKnowledgeBase } from "../lib/ai.js";
+import { pinnedLookup, resolvePublicHost, websiteUrl } from "../backend/lib/website-fetch.js";
+import { crawlWebsite, WEBSITE_PAGE_LIMIT } from "../backend/lib/website-index.js";
+import { clearWebsiteKnowledge, createWebsiteJobs, queueWebsiteCrawl, websiteState } from "../backend/lib/website-jobs.js";
+import { websiteContext } from "../backend/lib/website-context.js";
+import { analyzeLive, buildReport } from "../backend/lib/heuristic.js";
+import { analyzeLive as analyzeCall, generateKnowledgeBase } from "../backend/lib/ai.js";
 
 test("website fetch accepts public DNS only and pins the validated socket address", async () => {
   assert.equal(websiteUrl("www.example.com/about?campaign=tracking#intro").href, "https://www.example.com/about");
@@ -99,7 +99,7 @@ test("website knowledge jobs persist per client and discard superseded work", as
   process.env.MIA_DATA_DIR = directory;
   process.env.MIA_DATABASE_PROVIDER = "sqlite";
   process.env.MIA_DATABASE_PATH = join(directory, "website.sqlite");
-  const store = await import("../lib/store.js");
+  const store = await import("../backend/lib/store.js");
   const get = id => store.getClient(id);
   const index = (url, text) => ({ sections: { overview: [{ text, url }] }, attempted: 1, indexed: 1, skipped: 0 });
   let finishOldJob;

@@ -1,6 +1,6 @@
 # Working on Cuelensa
 
-Cuelensa is a self-hosted, single-user browser app. The HTTP and WebSocket entry point is `server.js`. Browser code lives in `public/`, integrations and storage in `lib/`, and tests in `test/`. Setup and project guides live in `docs/`.
+Cuelensa is a self-hosted, single-user browser app. The root `server.js` starts the HTTP API and WebSocket server in `backend/`. The web app lives in `frontend/public/`, the Windows Client Lens extension in `browser-extension/`, and tests in `test/`. Setup and project guides live in `docs/`.
 
 ## Run and verify
 
