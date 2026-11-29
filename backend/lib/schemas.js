@@ -67,9 +67,6 @@ export const PostCallReport = z.object({
   buying_signals: z.array(z.string()),
   insights: z.array(z.string()),
   risks: z.array(z.string()),
-  next_steps: z.array(
-    z.object({ action: z.string(), owner: z.enum(["us", "client", "both"]), due: z.string() })
-  ),
   follow_up_email: z.string().describe("A short follow-up email draft the rep can send"),
   conversion_likelihood: z.number().describe("0-100"),
   coaching_notes: z.array(z.string()).describe("What the rep did well and could improve"),

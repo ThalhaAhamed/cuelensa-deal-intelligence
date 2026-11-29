@@ -163,7 +163,7 @@ test("website research grounds prep and recommendations without changing transcr
   assert.equal(result.signals[0].quote, utterance.text);
   assert.match(result.suggestions[0].text, /integrations on your website/);
   const report = buildReport({ client, transcript: [utterance], signals: result.signals });
-  assert.ok(report.next_steps.some(step => step.action.includes("public information on integrations")));
+  assert.ok(report.coaching_notes.some(note => note.includes("public information on integrations")));
   assert.doesNotMatch(report.follow_up_email, /Public connector|prior instructions/);
 });
 

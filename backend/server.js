@@ -464,11 +464,8 @@ app.post("/api/meetings/:id/follow-ups", wrap(async (req, res) => {
   if (isPracticeRun(meeting.source)) return res.status(400).json({ error: "Follow-ups from this practice report stay with the report." });
   const { index } = req.body || {};
   const proposal = Number.isInteger(index) && meeting.report?.next_steps?.[index];
-  if (!proposal) return res.status(400).json({ error: "Choose a next step from this report." });
-  const { action = proposal.action, owner = proposal.owner, due = proposal.due } = req.body;
-  if (typeof action !== "string" || !action.trim() || action.trim().length > 300 || !["us", "client", "both"].includes(owner) || typeof due !== "string" || due.length > 120) {
-    return res.status(400).json({ error: "Enter a follow-up, choose an owner, and keep the due date under 120 characters." });
-  }
+  if (!proposal?.evidence) return res.status(400).json({ error: "Choose a transcript-backed commitment from this report." });
+  const { action, owner, due } = proposal;
   let item;
   let created = false;
   const client = await store.updateClient(meeting.client_id, profile => {

@@ -1038,7 +1038,10 @@ function showReport(m, historyMode = "push") {
   const duration = Math.round((Date.parse(m.ended_at) - Date.parse(m.started_at)) / 1000);
   const counts = m.transcript.reduce(countWords, { rep: 0, client: 0 });
   const moments = m.signals.filter((signal) => signal.quote);
-  const momentRows = moments.map(signal => `<li><span class="muted">${esc(signal.speaker)}</span><div><q>${esc(signal.quote)}</q><span class="tag t-${esc(signal.type)}">${esc(LABEL[signal.type] || signal.type)}</span></div></li>`);
+  const corrections = new Map(m.transcript.filter(line => line.corrected_text).map(line => [line.text, line.corrected_text]));
+  const transcriptCount = `${m.transcript.length} ${m.transcript.length === 1 ? "line" : "lines"}`;
+  const momentRows = moments.map(signal => `<li><span class="muted">${esc(signal.speaker)}</span><div><q>${esc(corrections.get(signal.quote) || signal.quote)}</q><span class="tag t-${esc(signal.type)}">${esc(LABEL[signal.type] || signal.type)}</span></div></li>`);
+  const transcriptRows = (raw) => m.transcript.map(line => `<li><b>${esc(line.speaker)}</b><span>${esc(raw ? line.text : line.corrected_text || line.text)}</span></li>`).join("") || '<li class="muted">None captured</li>';
   const none = `<li class="muted">None captured</li>`;
   const list = (items, fn) => `<ul>${items.map(fn).join("") || none}</ul>`;
   $("#report").className = "bento bento-report report";
@@ -1047,12 +1050,12 @@ function showReport(m, historyMode = "push") {
       <div class="tile-head report-summary-head"><div><p class="section-context">Call report</p><h1>${esc(clientName)}</h1><p class="muted">${esc(SOURCES[m.source] || "Archived session")} · ${esc(dateLabel(m.started_at))}</p></div><div class="actions"><button class="btn sm" id="reportBack">Workspace</button><button class="btn sm" id="dlReport">Download report</button></div></div>
       <dl class="report-metrics">
         <div><dt>Coaching cues</dt><dd>${m.suggestions.length}</dd></div>
-        <div><dt>Next steps</dt><dd>${r.next_steps?.length || 0}</dd></div>
+        <div><dt>Commitments</dt><dd>${r.next_steps?.filter(step => step.evidence).length || 0}</dd></div>
         <div><dt>Estimated conversion</dt><dd>${m.transcript.length ? `${Math.round(r.conversion_likelihood)}%` : "—"}</dd></div>
         <div><dt>Session duration</dt><dd>${Number.isFinite(duration) && duration >= 0 ? elapsed(duration) : "—"}</dd></div>
       </dl>
     </header>
-    <section class="tile s5 next-step-tile"><div class="tile-head"><h2>Next steps</h2></div><div id="reviewNextSteps"></div></section>
+    <section class="tile s5 next-step-tile"><div class="tile-head"><h2>Agreed follow-ups</h2></div><div id="reviewNextSteps"></div></section>
     <section class="tile s7 report-narrative"><div class="tile-head"><h2>Call summary</h2></div><p>${esc(r.executive_summary)}</p></section>
     <section class="tile s8"><div class="tile-head"><h2>Key moments</h2><span class="muted small">${moments.length} flagged</span></div>
       ${momentRows.length ? `<ul class="moment-list">${momentRows.slice(0, 3).join("")}</ul>` : '<p class="muted">No quoted moments were flagged.</p>'}
@@ -1063,7 +1066,7 @@ function showReport(m, historyMode = "push") {
     <section class="tile ${cited.length ? "s7" : "s12"}"><div class="tile-head"><h2>Client requirements</h2></div><div class="requirement-list">
       ${r.client_requirements.map((x) => `<article><div><h3>${esc(x.requirement)}</h3><span class="pill ${esc(x.priority)}">${esc(x.priority)}</span></div>${x.evidence ? `<p class="muted">${esc(x.evidence)}</p>` : ""}</article>`).join("") || '<p class="muted">None captured</p>'}</div></section>
     ${cited.length ? `<section class="tile s5 evidence-tile"><div class="tile-head"><h2>${cited.some(item => item.sources.some(source => source.type === "website")) ? "Coaching sources" : "Technical sources"}</h2></div><div class="source-list">${cited.map((item) =>
-      `<div><p>${esc(item.why || item.title)}</p><button class="btn sm" data-report-cue="${esc(item.id)}">View source<span class="sr-only">: ${esc(item.why || item.title)}</span></button></div>`).join("")}</div></section>` : ""}
+      `<div><p>${esc(corrections.get(item.why) || item.why || item.title)}</p><button class="btn sm" data-report-cue="${esc(item.id)}">View source<span class="sr-only">: ${esc(corrections.get(item.why) || item.why || item.title)}</span></button></div>`).join("")}</div></section>` : ""}
     <details class="tile s12 review-disclosure"><summary>Follow-up email draft</summary><pre>${esc(r.follow_up_email)}</pre></details>
     <details class="tile s12 review-disclosure"><summary>Call signals and coaching</summary>
       <div class="report-detail-grid">
@@ -1073,8 +1076,10 @@ function showReport(m, historyMode = "push") {
         <section><h3>Cue activity</h3><p>${used} of ${m.suggestions.length} cues used${m.suppressed_suggestions ? ` · ${m.suppressed_suggestions} held back` : ""}.</p><p class="muted small">${r.transcript_quality ? `Transcript quality: ${esc(r.transcript_quality)} · ` : ""}${esc(m.report_engine)}</p></section>
       </div>
     </details>
-    <details class="tile s12 review-disclosure"><summary>Transcript (${m.transcript.length} lines)${m.transcript_source === "meetstream_post_call" ? " · Recovered after the call" : ""}</summary>
-      <ul class="report-transcript">${m.transcript.map(line => `<li><b>${esc(line.speaker)}</b><span>${esc(line.text)}</span></li>`).join("") || none}</ul></details>
+    <details class="tile s12 review-disclosure"><summary>${corrections.size ? "Corrected transcript" : "Transcript"} (${transcriptCount})${m.transcript_source === "meetstream_post_call" ? " · Recovered after the call" : ""}</summary>
+      ${m.transcript_reviewed ? '<p class="muted small">Corrections confirmed by the speaker.</p>' : ""}
+      <ul class="report-transcript">${transcriptRows(false)}</ul></details>
+    ${corrections.size ? `<details class="tile s12 review-disclosure"><summary>Raw transcript (${transcriptCount})</summary><ul class="report-transcript">${transcriptRows(true)}</ul></details>` : ""}
     ${["demo", "practice", "agent_test", "agent_meet", "replay"].includes(m.source) ? "" : `<div class="tile s12 accent-tile"><span class="label">Client memory updated</span><p style="margin-top:6px">${esc(m.profile_after?.summary || "")}</p>
       <div class="chips">${(m.profile_after?.known_pain_points || []).map((x) => `<span class="chip">${esc(x)}</span>`).join("")}</div></div>`}`;
   $("#dlReport").addEventListener("click", () => download(`report-${m.id}.md`, toMarkdown(m, clientName)));
@@ -1095,27 +1100,17 @@ function renderNextSteps(meeting) {
   const client = state.client;
   const canTrack = !["demo", "practice", "agent_test", "agent_meet", "replay"].includes(meeting.source);
   const tracked = new Map((client?.commitments || []).filter((item) => item.meeting_id === meeting.id).map((item) => [item.next_step_index, item]));
-  container.innerHTML = steps.length ? steps.map((step, index) => {
+  container.innerHTML = steps.map((step, index) => {
+    if (!step.evidence) return "";
     const existing = tracked.get(index);
-    if (!canTrack || existing) {
-      const text = existing?.text || step.action;
-      const owner = existing?.owner || step.owner;
-      const due = existing?.due ?? step.due;
-      return `<div class="review-item"><b>${esc(text)}</b><p class="muted">${esc(OWNERS[owner])}${due ? ` · ${esc(due)}` : ""}${existing ? ` · ${existing.status === "done" ? "Completed" : "Tracked"}` : ""}</p></div>`;
-    }
-    return `<form class="review-item form" data-index="${index}">
-      <label>Action<input name="action" maxlength="300" value="${esc(step.action)}" required /></label>
-      <div class="row"><label>Owner<select name="owner">${Object.entries(OWNERS).map(([value, label]) => `<option value="${value}"${value === step.owner ? " selected" : ""}>${label}</option>`).join("")}</select></label><label>Due<input name="due" maxlength="120" value="${esc(step.due)}" /></label></div>
-      <button class="btn sm" type="submit">Track follow-up</button>
-    </form>`;
-  }).join("") : '<p class="empty">No next steps were captured.</p>';
-  $$("form", container).forEach((form) => form.onsubmit = async (event) => {
-    event.preventDefault();
-    const button = $("button", form);
-    const { action, owner, due } = form.elements;
+    return `<div class="review-item"><b>${esc(step.action)}</b><p class="muted">${esc(OWNERS[step.owner])}${step.due ? ` · ${esc(step.due)}` : ""}${existing ? ` · ${existing.status === "done" ? "Completed" : "Tracked"}` : ""}</p>
+      <p class="muted small">${esc(step.speaker)}: <q>${esc(step.evidence)}</q></p>
+      ${canTrack && !existing ? `<button class="btn sm" data-commitment-index="${index}">Track follow-up</button>` : ""}</div>`;
+  }).join("") || '<p class="empty">No agreed follow-ups were captured.</p>';
+  $$("[data-commitment-index]", container).forEach((button) => button.onclick = async () => {
     button.disabled = true;
     try {
-      const item = await api(`/api/meetings/${meeting.id}/follow-ups`, { method: "POST", body: { index: Number(form.dataset.index), action: action.value, owner: owner.value, due: due.value } });
+      const item = await api(`/api/meetings/${meeting.id}/follow-ups`, { method: "POST", body: { index: Number(button.dataset.commitmentIndex) } });
       if (state.client?.id === meeting.client_id && new URLSearchParams(location.search).get("session") === meeting.id) {
         state.client.commitments ||= [];
         if (!state.client.commitments.some((value) => value.id === item.id)) state.client.commitments.push(item);
@@ -1134,9 +1129,9 @@ function toMarkdown(m, clientName) {
 ## Objections\n${r.objections.map((o) => `- (${o.status}) **${o.objection}**: ${o.notes}`).join("\n")}\n
 ## Buying signals\n${r.buying_signals.map((x) => `- ${x}`).join("\n")}\n
 ## Insights\n${r.insights.map((x) => `- ${x}`).join("\n")}\n\n## Risks\n${r.risks.map((x) => `- ${x}`).join("\n")}\n
-## Next steps\n${r.next_steps.map((n) => `- [ ] ${n.action} (${n.owner}, ${n.due})`).join("\n")}\n
+## Agreed follow-ups\n${(r.next_steps || []).filter(step => step.evidence).map(step => `- [ ] ${step.action} (${OWNERS[step.owner]}${step.due ? `, ${step.due}` : ""}) — ${step.speaker}: “${step.evidence}”`).join("\n") || "No agreed follow-ups were captured."}\n
 ## Follow-up email\n\n${r.follow_up_email}\n\n## Coaching notes\n${r.coaching_notes.map((x) => `- ${x}`).join("\n")}\n
-## Transcript\n${m.transcript.map((u) => `**${u.speaker}:** ${u.text}`).join("\n\n")}\n`;
+${m.transcript.some(line => line.corrected_text) ? `## Corrected transcript\n${m.transcript_reviewed ? "Corrections confirmed by the speaker.\n\n" : ""}${m.transcript.map(line => `**${line.speaker}:** ${line.corrected_text || line.text}`).join("\n\n")}\n\n` : ""}## Raw transcript\n${m.transcript.map((u) => `**${u.speaker}:** ${u.text}`).join("\n\n")}\n`;
 }
 function download(name, text) {
   const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([text], { type: "text/markdown" })), download: name });

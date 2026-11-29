@@ -11,6 +11,8 @@ Cuelensa uses MeetStream’s sentence-mode streaming engine. This requires a rea
 
 When the live transcript is empty at the end of a call, Cuelensa asks MeetStream to transcribe the existing audio recording. Reports identify recovered transcripts. Recovery requires captured audio and can take up to three minutes after the bot is removed. MeetStream’s post-call transcription charges apply. [Post-call transcription guide](https://docs.meetstream.ai/guides/transcription-recordings/post-call-transcription#7-re-transcribe-a-recording) · [MeetStream pricing overview](https://docs.meetstream.ai/guides/introduction/integration-paths)
 
+Reports analyze the transcript even when live coaching was off. **Agreed follow-ups** lists explicit promises by the presenter or client, with the speaker’s quote and any recognized deadline. Tentative suggestions and requests stay out of that list. When Cuelensa corrects a known term, the report and Markdown export include both the corrected and raw transcript.
+
 Meeting assistant model and key settings control the assistant’s spoken answers. Bring your own model key in MeetStream’s **Integrations** when that model requires one. The system analysis provider is configured independently.
 
 ## System analysis

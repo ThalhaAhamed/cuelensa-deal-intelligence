@@ -235,15 +235,19 @@ test("meeting modes keep transcription and reports independent of Client Lens", 
   const disabled = event("lens");
   assert.equal((await patch(route + "/lens", { enabled: false })).status, 200);
   assert.equal(await disabled, false);
+  await transcript(bots[0].id, "I'll send the security guide by Friday.", { speakerName: "Alex" });
   const saved = await (await post(route + "/end", {})).json();
-  assert.equal(saved.transcript.length, 2);
+  assert.equal(saved.transcript.length, 3);
   assert.equal(saved.suggestions.length, 1);
+  assert.deepEqual(saved.report.next_steps, [{ action: "send the security guide", owner: "us", due: "Friday", evidence: "I'll send the security guide by Friday.", speaker: "Alex" }]);
   assert.equal((await get("/api/meetings/" + session.id)).id, session.id);
   const queued = await post("/api/meetings/" + session.id + "/follow-ups", {
-    index: 0, action: "Send the security guide", owner: "us", due: "Friday",
+    index: 0, action: "Unspoken action", owner: "client", due: "Monday",
   });
   assert.equal(queued.status, 201);
-  assert.equal((await get("/api/workspace")).followUps[0].text, "Send the security guide");
+  const { text, owner, due } = await queued.json();
+  assert.deepEqual({ text, owner, due }, { text: "send the security guide", owner: "us", due: "Friday" });
+  assert.equal((await get("/api/workspace")).followUps[0].text, "send the security guide");
 
   const docsConfig = await configure({
     MIA_AGENT_LLM_PROVIDER: "openai", MIA_AGENT_LLM_MODEL: "gpt-4o", MIA_AGENT_LLM_KEY_SOURCE: "user",
