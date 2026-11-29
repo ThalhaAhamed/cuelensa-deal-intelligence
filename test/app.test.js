@@ -179,6 +179,8 @@ test("meeting modes keep transcription and reports independent of Client Lens", 
   assert.equal(started.status, 200);
   const session = await started.json();
   assert.equal(session.lensEnabled, false);
+  assert.equal(session.meetCode, "abc-defg-hij");
+  assert.equal((await get("/api/live")).find(call => call.id === session.id)?.meetCode, "abc-defg-hij");
   assert.equal(bots.length, 1);
   assert.equal(bots[0].agent_config_id, undefined);
   assert.equal(new URL(bots[0].live_transcription_required.webhook_url).origin, tunnelOrigin);

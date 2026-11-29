@@ -1,6 +1,6 @@
 # Security
 
-Use [GitHub private vulnerability reporting](https://github.com/ThalhaAhamed/clientluma/security/advisories/new) when available. If private reporting is disabled, ask the maintainer for a private channel before sharing details. Include the version, affected configuration, expected impact, and a redacted reproduction. Omit live credentials, callback URLs, bot IDs, client records, and recordings.
+Use [GitHub private vulnerability reporting](https://github.com/ThalhaAhamed/cuelensa-deal-intelligence/security/advisories/new) when available. If private reporting is disabled, ask the maintainer for a private channel before sharing details. Include the version, affected configuration, expected impact, and a redacted reproduction. Omit live credentials, callback URLs, bot IDs, client records, and recordings.
 
 ## Deployment boundary
 

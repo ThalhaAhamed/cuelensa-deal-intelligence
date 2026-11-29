@@ -30,12 +30,13 @@ export function isSubstantive(text) {
 const norm = (s) => s.toLowerCase().replace(/[^a-z0-9 ]/g, "").trim();
 
 class Session {
-  constructor({ client, kb, repName, source, lensEnabled = true }) {
+  constructor({ client, kb, repName, source, meetCode, lensEnabled = true }) {
     this.id = newId("mtg");
     this.client = client;
     this.kb = kb;
     this.repName = (repName || "").trim().toLowerCase();
     this.source = source;
+    this.meetCode = meetCode;
     this.transcript = [];
     this.signals = [];
     this.suggestions = [];
@@ -271,7 +272,7 @@ export function startSession(opts) {
 }
 export const getSession = (id) => sessions.get(id);
 export const describeSession = (s) => ({ id: s.id, client: s.client.company || s.client.name, clientId: s.client.id,
-  source: s.source, status: s.status, started_at: s.started_at, lensEnabled: s.lensEnabled });
+  source: s.source, status: s.status, started_at: s.started_at, lensEnabled: s.lensEnabled, meetCode: s.meetCode });
 /** The workspace can resume pending calls and reports, while the overlay follows active conversations. */
 export const liveSessions = ({ includePending = false } = {}) => [...sessions.values()]
   .filter((s) => includePending ? s.status !== "ended" : s.status === "live")

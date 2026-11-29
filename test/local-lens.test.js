@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { startLocalLens } from "../public/local-lens.js";
+import { startLocalLens } from "../frontend/public/local-lens.js";
 
 test("Client Lens only uses the shared tab audio locally and stops capture on exit", async () => {
   let instance;

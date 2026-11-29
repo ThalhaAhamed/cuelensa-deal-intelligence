@@ -3,7 +3,11 @@
 !package.json
 !package-lock.json
 !server.js
-!lib/
-!lib/**
-!public/
-!public/**
+!backend/
+!backend/**
+!frontend/
+!frontend/public/
+!frontend/public/**
+!assets/
+!assets/branding/
+!assets/branding/cuelensa-mark.svg

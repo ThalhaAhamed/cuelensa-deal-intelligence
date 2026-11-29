@@ -8,14 +8,23 @@ let lensEnabled = true;
 let callStatus = "";
 
 // Follow the selected call, or the newest call when opened without a session.
-const pinned = new URLSearchParams(location.search).get("session");
+const params = new URLSearchParams(location.search);
+const pinned = params.get("session");
+const meetCode = params.get("meet");
+const stack = $(".stack");
+if (meetCode) stack.dataset.meetCode = meetCode;
 async function poll() {
   try {
-    const live = await fetch("/api/live").then((r) => r.json());
-    const call = live.find((item) => item.source === "meetstream" && (!pinned || item.id === pinned));
+    const response = await fetch("/api/live");
+    if (!response.ok) throw new Error("Feed unavailable");
+    const live = await response.json();
+    const call = live.find(item => item.source === "meetstream" &&
+      (!pinned || item.id === pinned) && (!meetCode || item.meetCode === meetCode));
     const next = call?.id || null;
     if (next !== sessionId && (next || !finishing)) connect(next, call);
-  } catch { /* server restarting */ }
+  } catch {
+    if (meetCode && sessionId) connect(null);
+  }
 }
 setInterval(poll, 2000);
 poll();
@@ -27,6 +36,7 @@ function reset() {
 
 async function connect(id, info) {
   ws?.close(); ws = null; sessionId = id; reset();
+  stack.dataset.sessionId = id || "";
   finishing = false;
   $("#finishedReport").hidden = true;
   $("#dot").classList.toggle("live", Boolean(id));
@@ -34,9 +44,12 @@ async function connect(id, info) {
   $("#client").textContent = info.client;
   callStatus = "Meeting bot";
   setLens(info.lensEnabled);
-  ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws?session=${id}`);
-  ws.onmessage = (ev) => {
-    if (id !== sessionId) return;
+  const socket = ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws?session=${id}`);
+  socket.onclose = () => {
+    if (meetCode && ws === socket && !finishing) connect(null);
+  };
+  socket.onmessage = (ev) => {
+    if (ws !== socket) return;
     const { type, data } = JSON.parse(ev.data);
     if (type === "hello") {
       setLens(data.lensEnabled);
@@ -97,6 +110,8 @@ function showSuggestion(s, fresh) {
   $("#sayText").hidden = sourced;
   $("#sayText").textContent = sourced ? "" : s.text;
   $("#sourceBtn").hidden = !sourced;
+  $("#sourceBtn").dataset.sources = JSON.stringify((s.sources || []).slice(0, 4).map(({ name, quote, point, ownership, url }) =>
+    ({ name, quote, point, ownership, url })));
   if (sourced) $("#sourceBtn").href = `/?session=${encodeURIComponent(sessionId)}&cue=${encodeURIComponent(s.id)}`;
 }
 

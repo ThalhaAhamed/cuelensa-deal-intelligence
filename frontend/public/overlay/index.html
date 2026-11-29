@@ -18,17 +18,17 @@ body { font: 13px/1.45 var(--body); color: var(--ink); -webkit-font-smoothing: a
 .label { font: 600 10px/1.3 var(--body); text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
 h1, h2 { font-family: var(--display); margin: 0; }
 
-.head { background: var(--charcoal); color: var(--on-charcoal); border-color: var(--charcoal); }
-.head .label { color: var(--on-charcoal-muted); }
+.head { background: var(--mint-surface); color: var(--ink); border-color: var(--accent-line); }
+.head .label { color: var(--muted); }
 .head-row { display: flex; align-items: center; gap: 8px; }
 .dot { width: 9px; height: 9px; border-radius: 50%; background: #cbd5e1; flex: none; }
-.dot.live { background: var(--mint); }
+.dot.live { background: var(--accent); }
 .who { min-width: 0; flex: 1; }
 .who h1 { font-size: 14px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .who .label { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-transform: none; letter-spacing: 0; font-weight: 500; font-size: 11px; }
 
 /* say next */
-.say { border-color: var(--accent-line); background: var(--shell); }
+.say { border-color: var(--accent-line); background: var(--tile); }
 .say.high { border-color: var(--mint-line); background: var(--accent-soft); }
 .say h2 { font-size: 15px; font-weight: 750; }
 .say p { margin: 0; font-size: 13.5px; color: var(--ink); }
@@ -37,10 +37,9 @@ h1, h2 { font-family: var(--display); margin: 0; }
 @keyframes pop { from { transform: translateY(3px); opacity: .62; } }
 .say-actions { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
 .say-actions a { color: var(--accent); text-decoration: none; }
-.btn { border: 1px solid var(--line); background: var(--tile); border-radius: 8px; padding: 6px 9px; font: 600 12px/1.2 var(--body); cursor: pointer; color: var(--ink); }
+.btn { border: 1px solid var(--line); background: var(--tile); border-radius: 10px; padding: 7px 10px; font: 600 12px/1.2 var(--body); cursor: pointer; color: var(--ink); }
 .btn:hover { background: var(--sunk); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.head :focus-visible { outline-color: var(--mint); }
 #sourceBtn { background: var(--mint); border-color: var(--mint-line); color: var(--charcoal); }
 #sourceBtn:hover { background: var(--mint-hover); }
 .heard { font-size: 12px; color: var(--muted); }

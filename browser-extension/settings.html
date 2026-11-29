@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Client Lens Settings</title>
+<link rel="stylesheet" href="ui.css">
+</head>
+<body class="settings">
+<main>
+<h1>Client Lens Settings</h1>
+<form>
+<label for="workspace">Cuelensa workspace address</label>
+<input type="url" id="workspace" name="workspace" required placeholder="https://cuelensa.example.com">
+<p id="hint">Use the address you open to sign in to Cuelensa. This browser remembers it for future calls.</p>
+<button class="btn" type="submit">Save workspace</button>
+</form>
+<p role="status" id="status"></p>
+</main>
+<script src="settings.js"></script>
+</body>
+</html>
