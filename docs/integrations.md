@@ -2,10 +2,14 @@
 
 ## MeetStream
 
-1. Add your `MEETSTREAM_API_KEY` in **Settings** or in the server environment.
+1. In the MeetStream dashboard, finish Dashboard Setup and create a key under **Configure → API Keys**. Add it in Cuelensa **Settings** or set `MEETSTREAM_API_KEY` in the server environment. [MeetStream quickstart](https://docs.meetstream.ai/guides/get-started/create-your-first-bot)
 2. Choose a callback setup. On a hosted install, use the authenticated HTTPS deployment. On a local install, set `MIA_CALLBACK_PORT` and point a public HTTPS tunnel at that listener. Set `PUBLIC_URL` or use the automatic address from Cuelensa’s Cloudflare tunnel script. [HTTPS hosting](hosting.md) · [Local tunnel](self-hosting.md#meetstream-integration)
 3. Choose **Meeting bot** or **Meeting assistant** in **Prepare**. Enter the meeting URL and your display name, then admit the bot if necessary.
 4. For a listening bot, confirm speaking produces lines in **Live call**. Turn on **Client Lens** to open the compact cue overlay. End the session to save its report.
+
+Cuelensa uses MeetStream’s sentence-mode streaming engine. This requires a reachable HTTPS webhook and your MeetStream API key. The streaming engine needs no separate transcription provider key. Live transcript webhooks are unsigned. Cuelensa authenticates the callback URL with a secret token and accepts transcripts only for a bot attached to an active session. [Live transcription guide](https://docs.meetstream.ai/guides/transcription-recordings/live-transcription)
+
+When the live transcript is empty at the end of a call, Cuelensa asks MeetStream to transcribe the existing audio recording. Reports identify recovered transcripts. Recovery requires captured audio and can take up to three minutes after the bot is removed. MeetStream’s post-call transcription charges apply. [Post-call transcription guide](https://docs.meetstream.ai/guides/transcription-recordings/post-call-transcription#7-re-transcribe-a-recording) · [MeetStream pricing overview](https://docs.meetstream.ai/guides/introduction/integration-paths)
 
 Meeting assistant model and key settings control the assistant’s spoken answers. Bring your own model key in MeetStream’s **Integrations** when that model requires one. The system analysis provider is configured independently.
 

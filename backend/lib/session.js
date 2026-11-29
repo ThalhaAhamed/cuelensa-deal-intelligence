@@ -1,7 +1,7 @@
 // Live meeting sessions: collect utterances from any source, run throttled analysis, push events to the UI.
 import { analyzeLive, generateReport, updateProfile } from "./ai.js";
 import { getClient, saveMeeting, newId } from "./store.js";
-import { removeBot } from "./meetstream.js";
+import { recoverTranscript, removeBot } from "./meetstream.js";
 import { websiteRevision } from "./website-index.js";
 
 const sessions = new Map(); // meetingId -> Session
@@ -42,6 +42,9 @@ class Session {
     this.suggestions = [];
     this.pending = [];
     this.alreadySeen = new Set();
+    this.liveDeliveries = new Set();
+    this.speakers = new Map();
+    this.speakerLabels = new Set();
     this.listeners = new Set();
     this.analysis = null;
     this.timer = null;
@@ -65,20 +68,48 @@ class Session {
 
   roleOf(speaker) {
     const s = (speaker || "").trim().toLowerCase();
-    if (this.agentName && s.startsWith(this.agentName.toLowerCase())) return "agent"; // the MIA bot's own voice
+    const agent = this.agentName?.trim().toLowerCase();
+    if (agent && (s === agent || s === `${agent} (ai assistant)`)) return "agent";
     if (s && this.repName && (s.includes(this.repName) || this.repName.includes(s))) return "rep";
     if (this.source === "mia" && s !== this.client.name?.trim().toLowerCase()) return "unknown";
     return "client";
   }
 
-  addUtterance({ speaker, text, role, ts, recording_time }) {
+  identifySpeaker(name, id) {
+    name = name?.trim();
+    if (id === undefined) return { label: name || "Speaker", name };
+    const known = this.speakers.get(id);
+    if (known && (known.name || !name)) return known;
+    const base = name || "Speaker";
+    let label = base;
+    for (let suffix = 2; this.speakerLabels.has(label.toLowerCase()); suffix++) label = `${base} (${suffix})`;
+    const identity = { label, name };
+    this.speakerLabels.add(label.toLowerCase());
+    this.speakers.set(id, identity);
+    return identity;
+  }
+
+  makeUtterance({ speaker, speakerId, text, role, ts, recording_time }) {
+    const identity = this.identifySpeaker(speaker, speakerId);
+    return { speaker: identity.label, ...(speakerId !== undefined && { speakerId }),
+      role: role || this.roleOf(identity.name), text, ts, ...(recording_time !== undefined && { recording_time }) };
+  }
+
+  addUtterance({ text, ts = Date.now(), ...details }, deliveryKey) {
     text = (text || "").trim();
-    if (!text || this.status !== "live") return;
-    const u = { speaker: speaker || "Speaker", role: role || this.roleOf(speaker), text, ts: ts || Date.now(), ...(recording_time !== undefined && { recording_time }) };
+    if (!text || this.status === "ended" || this.transcriptClosed) return;
+    if (deliveryKey && this.liveDeliveries.has(deliveryKey)) return;
+    if (deliveryKey) this.liveDeliveries.add(deliveryKey);
+    this.recoveryController?.abort();
+    const u = this.makeUtterance({ ...details, text, ts });
     const h = this.hold;
-    if (h && h.speaker === u.speaker && words(h.text).length < STITCH_MAX_WORDS) {
+    const sameSpeaker = h && (h.speakerId !== undefined || u.speakerId !== undefined
+      ? h.speakerId === u.speakerId : h.speaker === u.speaker);
+    if (sameSpeaker && Math.abs(u.ts - h.ts) <= STITCH_MS && words(h.text).length < STITCH_MAX_WORDS) {
       h.text = `${h.text.replace(/[.…]+$/, "")} ${u.text}`;
-      h.ts = u.ts;
+      h.ts = Math.min(h.ts, u.ts);
+      h.speaker = u.speaker;
+      h.role = u.role;
     } else {
       this.flushHold();
       this.hold = u;
@@ -103,14 +134,24 @@ class Session {
       clearInterval(this.idleTimer);
       const span = IDLE_END_MS >= 60000 ? `${Math.round(IDLE_END_MS / 60000)} min` : `${Math.round(IDLE_END_MS / 1000)} s`;
       this.emit("bot", { event: "mia.idle", label: `No speech for ${span} - ending call`, message: "" });
-      this.removeBots();
       this.end().catch((e) => console.error("[mia] idle auto-end failed:", e));
     }, Math.min(15000, IDLE_END_MS / 4));
   }
 
-  async removeBots() {
+  removeBots() {
     const ids = [this.botId, this.transcriptBotId].filter(Boolean);
-    await Promise.all(ids.map(removeBot));
+    return Promise.all(ids.map(removeBot));
+  }
+
+  get captureBotId() { return this.transcriptBotId || this.botId; }
+
+  noteCaptureStatus(event) {
+    if (event.botId !== this.captureBotId) return;
+    if (["audio.processed", "bot.done"].includes(event.event)) this.audioFinalized = true;
+    if (["audio.skipped", "audio.failed", "bot.recording_permission_denied", "bot.denied", "bot.notallowed"].includes(event.event)) {
+      this.noCapturedAudio = event.label;
+      this.recoveryController?.abort();
+    }
   }
 
   discard() {
@@ -131,7 +172,7 @@ class Session {
     u = { id: this.transcript.length + 1, ...u, substantive: isSubstantive(u.text) };
     this.transcript.push(u);
     this.emit("utterance", u);
-    if (this.lensEnabled) {
+    if (this.lensEnabled && this.status === "live") {
       this.pending.push(u);
       this.schedule();
     }
@@ -226,11 +267,12 @@ class Session {
     };
   }
 
-  end() {
+  end({ discardIfEmpty = false } = {}) {
     if (this.ending) return this.ending;
     if (this.status !== "live") return this.meeting;
-    this.ending = this.finish().catch(error => {
+    this.ending = this.finish(discardIfEmpty).catch(error => {
       this.ending = null;
+      this.transcriptClosed = false;
       this.status = "live";
       this.emit("status", "live");
       throw error;
@@ -238,10 +280,36 @@ class Session {
     return this.ending;
   }
 
-  async finish() {
+  async finish(discardIfEmpty) {
     this.flushHold();
     this.status = "ending";
+    const endedAt = new Date().toISOString();
     this.emit("status", "ending");
+    clearInterval(this.idleTimer);
+    await this.removeBots();
+    this.flushHold();
+    if (!this.transcript.length && this.captureBotId && !this.noCapturedAudio) {
+      this.botStatus = { event: "mia.recovering_transcript", label: "Waiting for MeetStream’s post-call transcript" };
+      this.emit("bot", this.botStatus);
+      this.recoveryController = new AbortController();
+      const recovered = await (this.recovery ||= recoverTranscript(this.captureBotId, {
+        signal: this.recoveryController.signal, audioFinalized: () => this.audioFinalized,
+      }).catch(() => []));
+      this.recoveryController = null;
+      this.flushHold();
+      if (!this.transcript.length && !this.noCapturedAudio && recovered.length) {
+        this.transcriptSource = "meetstream_post_call";
+        for (const line of recovered) this.commit(this.makeUtterance(line));
+      }
+    }
+    this.transcriptClosed = true;
+    if (discardIfEmpty && !this.transcript.length) {
+      const label = this.noCapturedAudio || "MeetStream did not return a transcript";
+      this.botStatus = { ...this.botStatus, label };
+      this.discard();
+      this.emit("cancelled", this.botStatus);
+      return null;
+    }
     await this.analysis;
     await this.analyze();
     const { c, kb } = this.researchContext(await getClient(this.client.id));
@@ -253,7 +321,8 @@ class Session {
 
     this.meeting = await saveMeeting({
       id: this.id, client_id: this.client.id, source: this.source, started_at: this.started_at,
-      ended_at: new Date().toISOString(), transcript: this.transcript, signals: this.signals,
+      ended_at: endedAt, transcript: this.transcript, signals: this.signals,
+      ...(this.transcriptSource && { transcript_source: this.transcriptSource }),
       suggestions: this.suggestions, suppressed_suggestions: this.droppedSuggestions,
       kb, report, report_engine: engine, profile_after: profile,
     });

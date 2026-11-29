@@ -918,6 +918,7 @@ function beginLive(s, historyMode = "push") {
     if (type === "cancelled") {
       $("#liveLens").disabled = true;
       $("#endCall").disabled = true;
+      $("#endCall").textContent = "Call ended";
       $(".dot.rec").style.display = "none";
       setBot({ label: data?.label || "Call ended", message: data?.message });
     }
@@ -1072,7 +1073,7 @@ function showReport(m, historyMode = "push") {
         <section><h3>Cue activity</h3><p>${used} of ${m.suggestions.length} cues used${m.suppressed_suggestions ? ` · ${m.suppressed_suggestions} held back` : ""}.</p><p class="muted small">${r.transcript_quality ? `Transcript quality: ${esc(r.transcript_quality)} · ` : ""}${esc(m.report_engine)}</p></section>
       </div>
     </details>
-    <details class="tile s12 review-disclosure"><summary>Transcript (${m.transcript.length} lines)</summary>
+    <details class="tile s12 review-disclosure"><summary>Transcript (${m.transcript.length} lines)${m.transcript_source === "meetstream_post_call" ? " · Recovered after the call" : ""}</summary>
       <ul class="report-transcript">${m.transcript.map(line => `<li><b>${esc(line.speaker)}</b><span>${esc(line.text)}</span></li>`).join("") || none}</ul></details>
     ${["demo", "practice", "agent_test", "agent_meet", "replay"].includes(m.source) ? "" : `<div class="tile s12 accent-tile"><span class="label">Client memory updated</span><p style="margin-top:6px">${esc(m.profile_after?.summary || "")}</p>
       <div class="chips">${(m.profile_after?.known_pain_points || []).map((x) => `<span class="chip">${esc(x)}</span>`).join("")}</div></div>`}`;

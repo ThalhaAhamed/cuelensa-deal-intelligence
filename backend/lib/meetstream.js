@@ -2,21 +2,36 @@
 // Docs: https://docs.meetstream.ai/guides/transcription-recordings/live-transcription
 const BASE = process.env.MEETSTREAM_BASE_URL || "https://api.meetstream.ai/api/v1";
 import { setting } from "./settings.js";
+import { setTimeout as delay } from "node:timers/promises";
 const key = () => setting("MEETSTREAM_API_KEY");
 
 export const meetstreamEnabled = () => Boolean(key());
 
-async function call(method, path, body) {
-  const res = await fetch(`${BASE}${path}`, {
+async function request(method, path, body, signal = AbortSignal.timeout(15_000)) {
+  return fetch(`${BASE}${path}`, {
     method,
     headers: { Authorization: `Token ${key()}`, "Content-Type": "application/json" },
     body: body ? JSON.stringify(body) : undefined,
+    signal,
   });
+}
+
+async function call(method, path, body) {
+  const res = await request(method, path, body);
   const text = await res.text();
   let json;
   try { json = JSON.parse(text); } catch { json = { raw: text }; }
   if (!res.ok) throw new Error(`MeetStream rejected the request (HTTP ${res.status}). Check your credentials, meeting link and MeetStream settings.`);
   return json;
+}
+
+const speakerId = (id) => typeof id === "string" && id.trim() ? id.trim() : Number.isSafeInteger(id) ? String(id) : undefined;
+
+function eventTime(value) {
+  if (typeof value !== "string" || !value.includes("T")) return undefined;
+  // MeetStream also emits UTC timestamps without an explicit timezone suffix.
+  const timestamp = Date.parse(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(value) ? value : `${value}Z`);
+  return Number.isFinite(timestamp) ? timestamp : undefined;
 }
 
 /** Create a bot with sentence-level live transcription streamed to our webhook, and lifecycle events to callbackUrl. */
@@ -50,12 +65,72 @@ export function parseTranscriptEvent(p) {
   if (p.is_final === false) return null; // raw-mode interim result
   if (p.transcription_mode === "word_level") return null; // word fragments; we request sentence mode
   const text = p.utterance || p.transcript || p.text;
-  if (!text) return null;
+  if (typeof text !== "string" || !text.trim()) return null;
+  const speaker = [p.speakerName, p.speaker_name, p.speaker].find(name => typeof name === "string" && name.trim());
+  const id = speakerId(p.speakerId ?? p.speaker_id);
+  const ts = eventTime(p.timestamp);
   return {
     botId: p.bot_id,
     meetingId: p.custom_attributes?.mia_meeting_id,
-    utterance: { speaker: p.speakerName || p.speaker_name || p.speaker || "Speaker", text, ts: Date.now() },
+    deliveryKey: ts === undefined ? undefined : JSON.stringify([p.timestamp, id ?? speaker, text]),
+    utterance: { speaker, speakerId: id, text, ts },
   };
+}
+
+function parseRecordingTranscript(payload) {
+  if (!Array.isArray(payload)) return [];
+  const utterances = [];
+  for (const segment of payload) {
+    if (!segment || typeof segment !== "object") continue;
+    const words = Array.isArray(segment.words) ? segment.words : [];
+    const text = typeof segment.transcript === "string" && segment.transcript.trim()
+      ? segment.transcript : words.map(word => word?.text ?? word?.punctuated_word ?? word?.word ?? "").join(" ");
+    if (!text.trim()) continue;
+    const id = speakerId(segment.participant?.id ?? words[0]?.speaker ?? (typeof segment.speaker === "number" ? segment.speaker : undefined));
+    const name = segment.participant?.name ?? segment.speaker;
+    const start = segment.start_time ?? words[0]?.start_timestamp ?? words[0]?.start;
+    utterances.push({
+      speaker: typeof name === "string" ? name : undefined,
+      role: typeof name !== "string" || /^(speaker(?:[\s_-]*\d+)?|\d+|unknown)$/i.test(name.trim()) ? "unknown" : undefined,
+      speakerId: id,
+      text: text.trim(),
+      recording_time: Number.isFinite(start) && start >= 0 ? start : undefined,
+    });
+  }
+  if (utterances.every(line => line.recording_time !== undefined)) {
+    utterances.sort((a, b) => a.recording_time - b.recording_time);
+  }
+  return utterances;
+}
+
+/** Start one post-call transcription job for an empty live stream, then poll its result. */
+export async function recoverTranscript(botId, { signal, audioFinalized }) {
+  if (!key()) return [];
+  const timeout = AbortSignal.any([signal, AbortSignal.timeout(180_000)]);
+  const path = `/bots/${encodeURIComponent(botId)}/transcribe`;
+  const dispatchDeadline = Date.now() + 30_000;
+  let transcriptId;
+  while (!transcriptId) {
+    const response = await request("POST", path, { provider: { meetstream: {} } }, timeout);
+    if (response.ok) {
+      transcriptId = (await response.json()).transcript_id;
+      if (typeof transcriptId !== "string" || !transcriptId) throw new Error("MeetStream returned no transcript ID.");
+      break;
+    }
+    await response.body?.cancel();
+    // A recently removed bot may still be in the meeting or uploading its audio.
+    if (Date.now() >= dispatchDeadline || (response.status !== 409 && response.status !== 404)) return [];
+    if (response.status === 404 && audioFinalized()) return [];
+    await delay(2_000, undefined, { signal: timeout });
+  }
+  const transcriptPath = `/transcript/${encodeURIComponent(transcriptId)}/get_transcript`;
+  while (true) {
+    const response = await request("GET", transcriptPath, undefined, timeout);
+    if (response.status === 200) return parseRecordingTranscript(await response.json());
+    await response.body?.cancel();
+    if (response.status !== 202 && response.status !== 429 && response.status < 500) return [];
+    await delay(4_000, undefined, { signal: timeout });
+  }
 }
 
 const STATUS_LABEL = {
