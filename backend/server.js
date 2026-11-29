@@ -96,7 +96,7 @@ const documentBody = express.json({ limit: "30mb" });
 app.use((req, res, next) => (req.method === "POST" && /^\/api\/clients\/[^/]+\/documents\/?$/.test(req.path)
   ? documentBody : standardBody)(req, res, next));
 app.use(express.static(fileURLToPath(new URL("../frontend/public/", import.meta.url))));
-const brandMark = fileURLToPath(new URL("../assets/branding/cuelensa-mark.svg", import.meta.url));
+const brandMark = fileURLToPath(new URL("../assets/branding/logo-mark.svg", import.meta.url));
 app.get("/cuelensa-mark.svg", (_req, res) => res.sendFile(brandMark));
 
 const wrap = (fn) => (req, res) => fn(req, res).catch((error) => {

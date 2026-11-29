@@ -1,17 +1,24 @@
 <div align="center">
 
-<img src="assets/branding/cuelensa-mark.svg" width="92" height="92" alt="Cuelensa logo" />
+<img src="assets/branding/logo-mark.svg" alt="Cuelensa logo" width="112" />
 
 # Cuelensa
 
 **A self-hosted workspace for deal intelligence before, during, and after client calls.**
 
 [![CI](https://github.com/ThalhaAhamed/cuelensa-deal-intelligence/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ThalhaAhamed/cuelensa-deal-intelligence/actions/workflows/ci.yml)
+![Self-hosted](https://img.shields.io/badge/self--hosted-Docker%20%7C%20Node.js-183B2B)
 [![Built on MeetStream](https://img.shields.io/badge/built%20on-MeetStream-C7EDDC)](https://meetstream.ai)
 [![License: MIT](https://img.shields.io/badge/license-MIT-183B2B)](LICENSE)
 
 [Quick start](#quick-start) · [Features](#features) · [Screenshots](#screenshots) · [Architecture](#architecture) · [Documentation](#documentation)
 
+</div>
+
+<div align="center">
+<img src="docs/screenshots/workspace.png" alt="Cuelensa Workspace with call controls, client counts, and recent activity" width="900" />
+<br />
+<sub>Workspace overview with fictional client data</sub>
 </div>
 
 ## Quick start
@@ -53,8 +60,6 @@ Prepare with client and product research, get compact cues as the conversation u
 Cuelensa connects to a trusted, read-only product documentation MCP tool. In Prepare, you can also approve client-specific documents as sources for live coaching. [Integrations](docs/integrations.md)
 
 ## Screenshots
-
-![Cuelensa Workspace with call controls, client counts, and recent activity](docs/screenshots/workspace.png)
 
 <details>
 <summary>Prepare a call</summary>
