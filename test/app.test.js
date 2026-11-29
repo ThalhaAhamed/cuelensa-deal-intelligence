@@ -14,6 +14,9 @@ test("meeting modes keep transcription and reports independent of Client Lens", 
   const data = path.join(workspace, "data");
   const bots = [];
   const removed = [];
+  const recoveryRequests = [];
+  let transcriptPolls = 0;
+  let recoveryDispatches = 0;
   const docsQueries = [];
   let agentConfig;
   const provider = http.createServer(async (request, response) => {
@@ -53,6 +56,19 @@ test("meeting modes keep transcription and reports independent of Client Lens", 
     if (removal) {
       removed.push(removal[1]);
       return response.end("{}");
+    }
+    const recovery = request.url.match(/^\/bots\/([^/]+)\/transcribe$/);
+    if (recovery) {
+      recoveryRequests.push({ bot: recovery[1], method: request.method, body, afterRemoval: removed.includes(recovery[1]) });
+      if (++recoveryDispatches === 1) return response.writeHead(409).end("{}");
+      return response.end(JSON.stringify({ transcript_id: "recovered-fixture" }));
+    }
+    if (request.url === "/transcript/recovered-fixture/get_transcript") {
+      if (++transcriptPolls === 1) return response.writeHead(202).end("{}");
+      return response.end(JSON.stringify([
+        { speaker: "Speaker 0", transcript: "Our example throughput needs validation.", start_time: 12, words: [{ speaker: 0 }] },
+        { participant: { id: "presenter-fixture", name: "Alex" }, words: [{ text: "Let's", start_timestamp: 2.5 }, { text: "begin." }] },
+      ]));
     }
     response.statusCode = 404;
     response.end("{}");
@@ -202,8 +218,8 @@ test("meeting modes keep transcription and reports independent of Client Lens", 
     socket.on("message", onMessage);
   });
   assert.equal((await event("hello")).lensEnabled, false);
-  const transcript = (bot, text) => post("/webhooks/meetstream/transcript?token=test-secret", {
-    bot_id: bot, speaker: "Jordan Lee", utterance: text,
+  const transcript = (bot, text, details) => post("/webhooks/meetstream/transcript?token=test-secret", {
+    bot_id: bot, speaker: "Jordan Lee", utterance: text, ...details,
   });
   const captured = event("utterance");
   assert.equal((await transcript(bots[0].id, "The project is too expensive for our entire team.")).status, 200);
@@ -261,8 +277,44 @@ test("meeting modes keep transcription and reports independent of Client Lens", 
   assert.deepEqual(await (await askDocs(bots[1].id)).json(), { data: { excerpts: "The Enterprise plan supports SAML SSO." } });
   assert.deepEqual(docsQueries, [{ name: "search_docs", arguments: { keywords: "SAML SSO" } }]);
   await transcript(bots[1].id, "This should not duplicate the separate transcript.");
-  await transcript(bots[2].id, "Let's discuss the client requirements with our internal team.");
+  const fixtureTime = "2026-01-01T10:00:00.123456";
+  const firstSpeaker = { speakerName: "MIA Presenter", speakerId: "presenter-1", timestamp: fixtureTime };
+  await transcript(bots[2].id, "Let's discuss the client requirements with our internal team.", firstSpeaker);
+  await transcript(bots[2].id, "Let's discuss the client requirements with our internal team.", firstSpeaker);
+  await transcript(bots[2].id, "I have a different set of requirements.", { ...firstSpeaker, speakerId: "presenter-2" });
+  await transcript(bots[2].id, "I can look up the account notes.", { ...firstSpeaker, speakerName: "MIA (AI assistant)", speakerId: "assistant-1" });
+  await transcript(bots[2].id, "This callback mismatches the meeting.", { ...firstSpeaker, custom_attributes: { mia_meeting_id: "different-session" } });
   const assistantReport = await (await post("/api/sessions/" + assistant.id + "/end", {})).json();
-  assert.equal(assistantReport.transcript.length, 1);
+  assert.deepEqual(assistantReport.transcript.map(({ speaker, speakerId, role, ts }) => ({ speaker, speakerId, role, ts })), [
+    { speaker: "MIA Presenter", speakerId: "presenter-1", role: "unknown", ts: Date.parse("2026-01-01T10:00:00.123Z") },
+    { speaker: "MIA Presenter (2)", speakerId: "presenter-2", role: "unknown", ts: Date.parse("2026-01-01T10:00:00.123Z") },
+    { speaker: "MIA (AI assistant)", speakerId: "assistant-1", role: "agent", ts: Date.parse("2026-01-01T10:00:00.123Z") },
+  ]);
+  assert.deepEqual(recoveryRequests, []);
+
+  const recoverySession = await (await start("mia", false)).json();
+  const recoveryBot = bots.at(-1).id;
+  const status = (bot, event) => post("/webhooks/meetstream/status?token=test-secret", { bot_id: bot, event });
+  await status(recoveryBot, "bot.stopped");
+  const finish = `/api/sessions/${recoverySession.id}/end`;
+  const [recovered, duplicate] = await Promise.all([post(finish, {}).then(r => r.json()), post(finish, {}).then(r => r.json())]);
+  assert.equal(recovered.id, duplicate.id);
+  assert.equal(recovered.transcript_source, "meetstream_post_call");
+  assert.equal(recovered.suggestions.length, 0);
+  assert.deepEqual(recovered.transcript.map(({ speaker, speakerId, role, text, recording_time }) => ({ speaker, speakerId, role, text, recording_time })), [
+    { speaker: "Alex", speakerId: "presenter-fixture", role: "rep", text: "Let's begin.", recording_time: 2.5 },
+    { speaker: "Speaker 0", speakerId: "0", role: "unknown", text: "Our example throughput needs validation.", recording_time: 12 },
+  ]);
+  assert.equal((await get(`/api/meetings/${recoverySession.id}`)).transcript_source, "meetstream_post_call");
+  assert.equal(transcriptPolls, 2);
+  const recoveryRequest = { bot: recoveryBot, method: "POST", body: { provider: { meetstream: {} } }, afterRemoval: true };
+  assert.deepEqual(recoveryRequests, [recoveryRequest, recoveryRequest]);
+
+  const silentSession = await (await start("meetstream", false)).json();
+  const silentBot = bots.at(-1).id;
+  await status(silentBot, "audio.skipped");
+  await status(silentBot, "bot.stopped");
+  assert.equal((await post(`/api/sessions/${silentSession.id}/end`, {})).status, 409);
+  assert.equal(recoveryRequests.length, 2);
   assert.deepEqual(new Set(removed), new Set(bots.map(bot => bot.id)));
 });

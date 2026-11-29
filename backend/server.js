@@ -447,7 +447,8 @@ app.post("/api/sessions/:id/suggestions/:sid", (req, res) => {
 app.post("/api/sessions/:id/end", wrap(async (req, res) => {
   const s = getSession(req.params.id);
   if (!s) return res.status(404).json({ error: "session not found" });
-  const [meeting] = await Promise.all([s.end(), s.removeBots()]);
+  const meeting = await s.end();
+  if (!meeting) return res.status(409).json({ error: s.botStatus?.label || "No transcript was captured." });
   res.json(meeting);
 }));
 
@@ -501,13 +502,16 @@ app.patch("/api/clients/:id/follow-ups/:followUpId", wrap(async (req, res) => {
 
 // ---------- MeetStream live transcript webhook
 // Only accept events for a bot this server created (the bot_id must match the session).
-const sessionFor = (ev) => sessionForBot(ev.botId);
+const sessionFor = (ev) => {
+  const session = sessionForBot(ev.botId);
+  if (session && (!ev.meetingId || ev.meetingId === session.id)) return session;
+};
 app.post("/webhooks/meetstream/transcript", (req, res) => {
   if (!validToken(req)) return res.sendStatus(401);
   res.sendStatus(200); // acknowledge fast; MeetStream sends one POST per sentence
   const ev = meetstream.parseTranscriptEvent(req.body);
   const s = ev && sessionFor(ev);
-  if (s && ev.botId === (s.transcriptBotId || s.botId)) s.addUtterance(ev.utterance);
+  if (s && ev.botId === s.captureBotId) s.addUtterance(ev.utterance, ev.deliveryKey);
 });
 
 // Bot lifecycle (callback_url): show status in the UI and build the report when the meeting ends.
@@ -517,18 +521,13 @@ app.post("/webhooks/meetstream/status", (req, res) => {
   const ev = meetstream.parseStatusEvent(req.body);
   const s = ev && sessionFor(ev);
   if (!s) return;
+  s.noteCaptureStatus(ev);
   if (s.status !== "live") return;
   const label = s.transcriptBotId ? (ev.botId === s.transcriptBotId ? "Transcript bot: " : "Assistant: ") + ev.label : ev.label;
   s.botStatus = { ...ev, label };
   s.emit("bot", s.botStatus);
   if (!ev.ended) return;
-  s.removeBots();
-  if (s.transcript.length || s.hold) s.end().catch((error) => console.error("Meeting report failed:", error));
-  else {
-    s.botStatus = { ...s.botStatus, label: label + " · No transcript captured" };
-    s.discard();
-    s.emit("cancelled", s.botStatus);
-  }
+  s.end({ discardIfEmpty: true }).catch((error) => console.error("Meeting report failed:", error));
 });
 
 // ---------- Tools called by the MIA agent (MeetStream custom functions)

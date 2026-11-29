@@ -11,7 +11,7 @@
 [![Built on MeetStream](https://img.shields.io/badge/built%20on-MeetStream-C7EDDC)](https://meetstream.ai)
 [![License: MIT](https://img.shields.io/badge/license-MIT-183B2B)](LICENSE)
 
-[Quick start](#quick-start) · [Features](#features) · [Screenshots](#screenshots) · [Architecture](#architecture) · [Documentation](#documentation)
+[Quick start](#quick-start) · [Features](#features) · [Demos](#demos) · [Architecture](#architecture) · [Documentation](#documentation)
 
 </div>
 
@@ -59,12 +59,14 @@ Prepare with client and product research, get compact cues as the conversation u
 
 Cuelensa connects to a trusted, read-only product documentation MCP tool. In Prepare, you can also approve client-specific documents as sources for live coaching. [Integrations](docs/integrations.md)
 
-## Screenshots
+## Demos
 
 <details>
-<summary>Prepare a call</summary>
+<summary>Prepare a call · animated demo</summary>
 
-![Prepare with a fictional client](docs/screenshots/prepare.png)
+![Cuelensa opens Prepare from Workspace, generates a brief for a fictional client, and scrolls to the discovery questions](docs/screenshots/prepare-workflow.gif)
+
+[Still image of Prepare](docs/screenshots/prepare.png)
 
 </details>
 
