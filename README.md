@@ -64,7 +64,7 @@ Cuelensa connects to a trusted, read-only product documentation MCP tool. In Pre
 <details>
 <summary>Prepare a call · animated demo</summary>
 
-![Cuelensa opens Prepare from Workspace, generates a brief for a fictional client, and scrolls to the discovery questions](docs/screenshots/prepare-workflow.gif)
+![Cuelensa opens Prepare from Workspace, generates a brief for a fictional client, and selects Meeting bot + Client Lens](docs/screenshots/prepare-workflow.gif)
 
 [Still image of Prepare](docs/screenshots/prepare.png)
 
