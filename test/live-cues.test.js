@@ -75,8 +75,11 @@ test("politeness is not reported as a pain point", () => {
     const result = analyzeLive({ newUtterances: [said(text)], client: { name: "Example" } });
     assert.equal(result.signals.filter(signal => signal.type === "pain_point").length, 0, text);
   }
-  const pain = analyzeLive({ newUtterances: [said("The real problem is copying shipment updates by hand.")], client: { name: "Example" } });
-  assert.equal(pain.signals.filter(signal => signal.type === "pain_point").length, 1);
+  for (const text of ["The real problem is copying shipment updates by hand.",
+    "Our team spends hours every week copying shipment updates into spreadsheets by hand."]) {
+    const pain = analyzeLive({ newUtterances: [said(text)], client: { name: "Example" } });
+    assert.equal(pain.signals.filter(signal => signal.type === "pain_point").length, 1, text);
+  }
 });
 
 test("a single technical question gets its sourced cue without waiting for more speech", { timeout: 10_000 }, async (t) => {

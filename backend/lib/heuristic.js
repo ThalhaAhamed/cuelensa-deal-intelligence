@@ -28,7 +28,7 @@ const RULES = [
 
   // ---- pain points
   // "No problem" and "not a problem" are politeness, not pain.
-  { type: "pain_point", re: /\b(struggl\w*|frustrat\w*|pain|(?<!\bno |\bnot a )problem|headache|challenge|bottleneck|manual(ly)?|spreadsheet|takes (forever|too long|hours|days)|(?:spend|lose|waste)\s+(?:\w+\s+){0,3}(?:hours|days)|keeps? breaking|miss(?:ing)? deadlines)\b/i,
+  { type: "pain_point", re: /\b(struggl\w*|frustrat\w*|pain|(?<!\bno |\bnot a )problem|headache|challenge|bottleneck|manual(ly)?|by hand|spreadsheets?|takes (forever|too long|hours|days)|(?:spend|lose|waste)(?:s|ing)?\s+(?:\w+\s+){0,3}(?:hours|days)|keeps? breaking|miss(?:ing)? deadlines)\b/i,
     summary: "Operational pain described",
     sug: { kind: "question", title: "Quantify the pain", text: "How much time or money does that cost you each week? Who on the team is most affected?", priority: "high" } },
   { type: "pain_point", re: /\b(churn|losing (customers|deals|clients)|missed (deals|opportunities)|drop(ping)? off|conversion (is )?(low|down))\b/i,
