@@ -3,7 +3,7 @@ import { analyzeLive, generateReport, updateProfile } from "./ai.js";
 import { getClient, saveMeeting, newId } from "./store.js";
 import { recoverTranscript, removeBot } from "./meetstream.js";
 import { websiteRevision } from "./website-index.js";
-import { normalizeTechnicalTerms } from "./technical-sources.js";
+import { latestClientQuestion, normalizeTechnicalTerms } from "./technical-sources.js";
 
 const sessions = new Map(); // meetingId -> Session
 const botIndex = new Map(); // meetstream bot_id -> meetingId
@@ -14,6 +14,7 @@ const MAX_WAIT_MS = 7000; // analyse anyway after this long if anything substant
 // arrive within STITCH_MS are joined into one utterance before analysis.
 const STITCH_MS = Number(process.env.MIA_STITCH_MS || 1800);
 const STITCH_MAX_WORDS = 40;
+const QUESTION_HOLD_MS = 300;
 // Pop-up budget: after a suggestion, wait COOLDOWN_MS before the next (high-priority ones after half of it).
 const COOLDOWN_MS = Number(process.env.MIA_SUGGESTION_COOLDOWN_MS || 25000);
 // MeetStream doesn't always report the meeting ending (for example if someone stays in the room). After this much
@@ -118,7 +119,13 @@ class Session {
       this.hold = u;
     }
     clearTimeout(this.holdTimer);
-    this.holdTimer = setTimeout(() => this.flushHold(), STITCH_MS);
+    // A finished technical question shouldn't wait for more fragments: its sourced answer is needed now.
+    const asking = this.hold.role === "client" && this.asksTechnical([this.hold], this.transcript.slice(-5));
+    this.holdTimer = setTimeout(() => this.flushHold(), asking ? QUESTION_HOLD_MS : STITCH_MS);
+  }
+
+  asksTechnical(lines, recent) {
+    return this.lensEnabled && Boolean(latestClientQuestion(lines, recent));
   }
 
   flushHold() {
@@ -196,7 +203,8 @@ class Session {
 
   schedule() {
     const substantive = this.pending.filter((u) => u.role === "client" && u.substantive).length;
-    if (substantive >= MIN_NEW) return this.analyze();
+    const earlier = this.transcript.slice(0, this.transcript.length - this.pending.length).slice(-5);
+    if (substantive >= MIN_NEW || (substantive && this.asksTechnical(this.pending, earlier))) return this.analyze();
     clearTimeout(this.timer);
     if (this.pending.some((u) => u.substantive)) this.timer = setTimeout(() => this.analyze(), MAX_WAIT_MS);
   }

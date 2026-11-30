@@ -5,19 +5,24 @@ export const sourceId = (doc) => doc.id || createHash("sha256")
 
 const ignored = new Set("about after before could does from have into just like need over should tell that their them then there these they this those want were what when where which while will with would your".split(" "));
 export const normalizeTechnicalTerms = text => text.replace(/\bweb[\s-]+(hooks?)\b/gi, (_, suffix) => `web${suffix.toLowerCase()}`);
+// Light stemming so spoken and written forms match, for example "retries" and "retried".
+const stem = (word) => word.length > 4 && /(?:ies|ied)$/.test(word) ? `${word.slice(0, -3)}y`
+  : word.length > 5 && word.endsWith("ing") ? word.slice(0, -3)
+  : word.length > 4 && word.endsWith("ed") ? word.slice(0, -2)
+  : word.length > 3 && word.endsWith("s") && !word.endsWith("ss") ? word.slice(0, -1) : word;
 const terms = (text) => new Set((text.toLowerCase().match(/[a-z0-9_-]{3,}/g) || [])
-  .filter((word) => !ignored.has(word)).map(word => word === "webhooks" ? "webhook" : word));
+  .filter((word) => !ignored.has(word)).map(stem));
 const technical = /\b(api|saml|sso|oauth|soc\s*2|security|authentication|encrypted|encryption|webhooks?|integration|salesforce|hubspot|compliance|residency|retention|permissions|audit|deployment|latency|rate limits?|pricing|implementation|supported platforms?)\b/i;
 // Meeting transcripts can end a question with a period or leave off punctuation.
-const question = /\?|(?:^|[.!?]\s+)(?:(?:also|so|and|just to clarify)[, ]+)*(?:can|could|would|do|does|is|are|will|how|what|where|which|when|who)\b|\b(can you|do you|does your|how does|whether)\b/i;
+const question = /\?|(?:^|[.!?]\s+)(?:(?:also|so|and|just to clarify)[, ]+)*(?:can|could|would|do|does|is|are|will|how|what|where|which|when|who)\b|\b(can you|do you|does your|how does|whether)\b|\b(?:asking|wondering|checking|know|confirm)\s+if\b/i;
 const leadFollowUp = /^(?:(?:and|also)[, ]+|(?:what|how) about\b)/i;
 const followUp = /\b(it|that|those|they|the same)\b/i;
 const facets = [
   { mention: /\b(payloads?|data formats?|event triggers?|event types?|schema|json|fields?)\b/i,
     evidence: /\b(payloads?|data formats?|event triggers?|event types?|schema|json|fields?)\b/i,
     probe: "Which event should trigger delivery, and what fields does your receiver need?" },
-  { mention: /\b(retr(?:y|ies)|redeliver\w*|fail\w*|timeouts?)\b/i,
-    evidence: /\b(retr(?:y|ies)|redeliver\w*|fail\w*|timeouts?)\b/i,
+  { mention: /\b(retr(?:y|ies|ied|ying)|redeliver\w*|fail\w*|timeouts?)\b/i,
+    evidence: /\b(retr(?:y|ies|ied|ying)|redeliver\w*|fail\w*|timeouts?)\b/i,
     probe: "What should happen if the receiver times out or rejects an update?" },
   { mention: /\b(latency|(?:two|2)[ -]second|delay)\b/i,
     evidence: /\b(latency|seconds?|delay)\b/i,
@@ -29,12 +34,15 @@ export function latestClientQuestion(utterances, recent = []) {
     (question.test(line.text) || (leadFollowUp.test(line.text) && facets.some(item => item.mention.test(line.text)))));
   if (index < 0) return null;
   const line = utterances[index];
-  const clause = line.text.split(/(?<=[.!?])\s+/).findLast(part => question.test(part));
-  const spoken = normalizeTechnicalTerms(clause || line.text);
+  const sentences = line.text.split(/(?<=[.!?])\s+/);
+  const at = sentences.findLastIndex(part => question.test(part));
+  const spoken = normalizeTechnicalTerms(at < 0 ? line.text : sentences[at]);
+  // "We use webhooks a lot. Do they fire within two seconds?" names the topic just before the question.
+  const topic = at > 0 ? normalizeTechnicalTerms(`${sentences[at - 1]} ${sentences[at]}`) : spoken;
   const facet = facets.find(item => item.mention.test(spoken));
   const anchor = [...recent, ...utterances.slice(0, index)].slice(-5)
     .findLast(turn => turn.role === "client" && technical.test(normalizeTechnicalTerms(turn.text)));
-  const direct = technical.test(spoken);
+  const direct = technical.test(topic);
   const contextual = Boolean(!direct && anchor && (facet || leadFollowUp.test(spoken) || followUp.test(spoken)));
   if (!direct && !contextual) return null;
   return { question: line.text, anchor: contextual ? anchor.text : "", facet };
