@@ -888,7 +888,6 @@ function renderFilters() {
     };
     if (type === focusedFilter) button.focus({ preventScroll: true });
   });
-  $("#counts").innerHTML = ["pain_point", "objection", "buying_signal"].map((t) => `<span class="tag t-${t}" title="${LABEL[t]}">${LABEL[t]} ${counts[t] || 0}</span>`).join("");
 }
 function renderSignals() {
   $("#signals").innerHTML = state.signals.filter((s) => !state.filters.has(s.type)).slice().reverse().map((s) =>
