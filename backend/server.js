@@ -506,10 +506,12 @@ const sessionFor = (ev) => {
 };
 app.post("/webhooks/meetstream/transcript", (req, res) => {
   if (!validToken(req)) return res.sendStatus(401);
-  res.sendStatus(200); // acknowledge fast; MeetStream sends one POST per sentence
+  res.sendStatus(200); // acknowledge fast; MeetStream sends several POSTs per phrase
   const ev = meetstream.parseTranscriptEvent(req.body);
   const s = ev && sessionFor(ev);
-  if (s && ev.botId === s.captureBotId) s.addUtterance(ev.utterance, ev.deliveryKey);
+  if (!s || ev.botId !== s.captureBotId) return;
+  if (ev.partial) s.previewQuestion(ev.utterance);
+  else s.addUtterance(ev.utterance, ev.deliveryKey);
 });
 
 // Bot lifecycle (callback_url): show status in the UI and build the report when the meeting ends.
