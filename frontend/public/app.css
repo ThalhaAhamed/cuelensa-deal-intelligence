@@ -632,6 +632,8 @@ main:has(#view-prep.active, #view-report.active #reportOverview:not([hidden])) .
 .utt .tags { grid-column: 2; margin-top: 2px; }
 .utt .tags:empty { display: none; }
 .t-sugs .suggestions { gap: 0; max-height: min(46vh, 440px); }
+#revealTechnicalCues { margin-bottom: 8px; }
+#technicalCues { margin-bottom: 12px; }
 .t-sugs .sug { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 10px 0; }
 .t-sugs .sug::before { content: none; }
 .t-sugs .sug .k { display: none; }
