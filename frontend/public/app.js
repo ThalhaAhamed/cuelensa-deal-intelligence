@@ -916,7 +916,7 @@ function revealTechnicalCues(visible) {
 $("#revealTechnicalCues").onclick = () => revealTechnicalCues($("#technicalCues").hidden);
 
 function addSuggestion(s, popup) {
-  if (s.sources?.length) {
+  if (s.technical || s.sources?.length) {
     state.technicalCues.set(s.id, s);
     if (!$("#technicalCues").hidden) appendSuggestion($("#technicalSuggestions"), s);
     if (requestedCue === s.id && $("#view-live").classList.contains("active") && new URLSearchParams(location.search).get("cue") === s.id) {

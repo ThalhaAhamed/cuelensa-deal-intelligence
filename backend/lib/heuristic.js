@@ -6,7 +6,7 @@ const RULES = [
   // ---- objections
   { type: "objection", re: /\b(expensive|pricey|budget(s)? (is|are) tight|tight budget|over (our )?budget|cost(s)? (too|a lot)|can'?t afford|price is (high|steep))\b/i,
     summary: "Price / budget concern",
-    sug: { kind: "rebuttal", title: "Reframe price as ROI", text: "Totally fair. Can we put numbers on what the current problem costs you each month? Most teams see payback within one quarter, and I can walk you through that math.", priority: "high" } },
+    sug: { kind: "question", title: "Quantify the business impact", text: "What does the current problem cost you each month, and what outcome would justify the investment?", priority: "high" } },
   { type: "objection", re: /\b(already (use|have|using)|current (vendor|tool|provider)|happy with|locked in|contract with)\b/i,
     summary: "Incumbent solution in place",
     sug: { kind: "question", title: "Probe gaps in the incumbent", text: "What would you change about your current setup if you could? Where does it fall short today?", priority: "high" } },
@@ -27,15 +27,15 @@ const RULES = [
     sug: { kind: "rebuttal", title: "De-risk with a pilot", text: "What would you need to see to feel confident? We could start with a scoped 30-day pilot with clear success criteria.", priority: "medium" } },
 
   // ---- pain points
-  { type: "pain_point", re: /\b(struggl\w*|frustrat\w*|pain|problem|headache|challenge|bottleneck|manual(ly)?|spreadsheet|takes (forever|too long|hours|days))\b/i,
+  { type: "pain_point", re: /\b(struggl\w*|frustrat\w*|pain|problem|headache|challenge|bottleneck|manual(ly)?|spreadsheet|takes (forever|too long|hours|days)|(?:spend|lose|waste)\s+(?:\w+\s+){0,3}(?:hours|days)|keeps? breaking|miss(?:ing)? deadlines)\b/i,
     summary: "Operational pain described",
     sug: { kind: "question", title: "Quantify the pain", text: "How much time or money does that cost you each week? Who on the team is most affected?", priority: "high" } },
   { type: "pain_point", re: /\b(churn|losing (customers|deals|clients)|missed (deals|opportunities)|drop(ping)? off|conversion (is )?(low|down))\b/i,
     summary: "Revenue leakage",
-    sug: { kind: "solution", title: "Connect to revenue outcome", text: "Share a short case study where a similar team lifted conversion and cut churn, with the numbers.", priority: "high" } },
+    sug: { kind: "question", title: "Find where revenue is lost", text: "At what step do you lose the most customers or deals, and how are you tracking that today?", priority: "high" } },
   { type: "pain_point", re: /\b(visibility|no insight|don'?t know (why|what)|blind spot|can'?t (see|track|measure))\b/i,
     summary: "Lack of visibility",
-    sug: { kind: "solution", title: "Show the analytics view", text: "Offer to show the dashboard that answers exactly that question, using a sample of their data.", priority: "medium" } },
+    sug: { kind: "question", title: "Identify the gap in visibility", text: "What can’t the team see today, and what decision would that information help them make?", priority: "medium" } },
 
   // ---- buying signals
   { type: "buying_signal", re: /\b(how (much|soon|long)|pricing|price list|what does it cost|timeline|implementation|onboard\w*|get started|next steps?|trial|pilot|proposal|sign the contract|when can we)\b/i,

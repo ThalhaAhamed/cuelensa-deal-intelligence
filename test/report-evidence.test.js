@@ -41,3 +41,15 @@ test("live source matching recognizes split technical terms and keeps quoted evi
   assert.equal(findTechnicalSource({ documents: [{ ...doc, approved_technical: false }] }, [spoken]), null);
   assert.equal(findTechnicalSource({ documents: [doc] }, [{ ...spoken, role: "rep" }]), null);
 });
+
+test("a payload follow-up uses the recent webhook topic and requires payload evidence", () => {
+  const anchor = { role: "client", text: "How do live transcript updates reach our webhook?" };
+  const followUp = { role: "client", text: "And which payload fields come through?" };
+  const generic = { id: "generic", name: "Example overview", text: "Live transcript updates are delivered to a webhook.", approved_technical: true };
+  const payload = { id: "payload", name: "Example payloads", text: "Each transcript webhook payload uses JSON and includes the event type.", approved_technical: true };
+  assert.equal(findTechnicalSource({ documents: [generic, payload] }, [followUp]), null);
+  assert.equal(findTechnicalSource({ documents: [generic] }, [followUp], [anchor]), null);
+  assert.deepEqual(findTechnicalSource({ documents: [generic, payload] }, [followUp], [anchor]), {
+    question: followUp.text, sources: [{ id: payload.id, name: payload.name, quote: payload.text }],
+  });
+});

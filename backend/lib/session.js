@@ -207,14 +207,14 @@ class Session {
     const sourced = Boolean(s.sources?.length);
     const since = now - (sourced ? this.lastSourceCueAt : this.lastSuggestionAt);
     const wait = s.priority === "high" ? COOLDOWN_MS / 2 : COOLDOWN_MS;
-    const answering = sourced && s.kind === "solution" && Boolean(s.why);
+    const answering = Boolean(s.why) && (s.technical || (sourced && s.kind === "solution"));
     const dup = answering
       ? this.suggestions.some((x) => x.id === this.lensCue &&
           questionKey(x.why) === questionKey(s.why) && norm(x.text) === norm(s.text))
       : this.suggestions.some((x) => ((!sourced || !x.sources?.length) && norm(x.title) === norm(s.title)) ||
           norm(x.text) === norm(s.text));
     if (dup || (!answering && since < wait)) { this.droppedSuggestions++; return false; }
-    this.lastSuggestionAt = now;
+    if (!answering) this.lastSuggestionAt = now;
     if (sourced) this.lastSourceCueAt = now;
     return true;
   }
