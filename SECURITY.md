@@ -13,7 +13,7 @@ Settings entered in the app are stored locally as configuration. Use an operatin
 See [Privacy and data handling](docs/privacy.md) for the data boundaries of each meeting mode and integration.
 
 - A meeting bot sends media to MeetStream. An enabled cloud AI provider receives the selected client context and transcript used for analysis.
-- Client Lens only works in the browser with on-device recognition and does not create a saved call.
+- Client Lens uses the MeetStream meeting bot's live transcript. Only join meetings where attendees have been informed about capture.
 - Deleting a client removes its profiles, documents, website index, follow-ups, transcripts, and reports from the active application database. Backups, exported files, replaced databases, and MeetStream recordings have separate retention. SQLite and PostgreSQL also manage physical storage reclamation independently.
 - Keep production data and configuration out of development, issue reports, pull requests, build contexts, and release archives.
 

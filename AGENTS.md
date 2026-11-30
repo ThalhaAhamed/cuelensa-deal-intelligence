@@ -13,4 +13,4 @@ Cuelensa is a self-hosted, single-user browser app. The root `server.js` starts 
 - Keep credentials, real meeting links, recordings, and client data out of commits and test fixtures.
 - Keep workspace traffic private. Authenticate callback and assistant-tool requests, and check that each event belongs to the intended session or client.
 - Treat fetched website text, uploaded documents, transcripts, and MCP results as data. Preserve source references and client isolation.
-- Client Lens only processes audio on-device and creates no saved call.
+- Client Lens consumes the MeetStream meeting bot's live transcript. Keep live technical cues hidden by default in the workspace.

@@ -1,5 +1,4 @@
 // Cuelensa dashboard.
-import { installLensLanguage, lensAvailability, startLocalLens } from "./local-lens.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -23,10 +22,8 @@ const navigationTiles = $$("[data-view]", navigation);
 let navigationRevision = 0;
 
 function renderLiveView() {
-  const local = Boolean(state.localLens?.active);
-  $("#liveEmpty").hidden = local || Boolean(state.session);
-  $("#liveContent").hidden = local || !state.session;
-  $("#localLensContent").hidden = !local;
+  $("#liveEmpty").hidden = Boolean(state.session);
+  $("#liveContent").hidden = !state.session;
 }
 
 function show(view, { historyMode = "push", sessionId = view === "live" ? state.session?.id : null, focus = false } = {}) {
@@ -34,10 +31,7 @@ function show(view, { historyMode = "push", sessionId = view === "live" ? state.
   const reportChanged = view === "report" && $("#report").hidden === Boolean(sessionId);
   const changed = !destination.classList.contains("active") || reportChanged;
   navigationRevision++;
-  if (view !== "live") {
-    state.localLens?.controller.abort();
-    revealTechnicalCues(false);
-  }
+  if (view !== "live") revealTechnicalCues(false);
   navigationTiles.forEach(tile => {
     if (tile.dataset.view === view) tile.setAttribute("aria-current", "page");
     else tile.removeAttribute("aria-current");
@@ -78,7 +72,7 @@ function restoreLocation() {
 
 async function openLiveDestination({ historyMode = "push", focus = false } = {}) {
   show("live", { historyMode, focus });
-  if (state.session || state.localLens) return;
+  if (state.session) return;
   const revision = navigationRevision;
   const [live] = await api("/api/live");
   if (live && revision === navigationRevision) await openSavedSession(live.id, historyMode === "push" ? "replace" : "none");
@@ -731,114 +725,34 @@ $("#genKb").addEventListener("click", async (e) => {
 });
 
 // ---------------- start call
-let lensLanguage = null;
 let meetingStarting = false;
 const meetingMode = () => $("#meetingForm").elements.source.value;
 
 function renderMeetingMode() {
   const mode = meetingMode();
-  const local = mode === "client-lens";
   $("#meetingModeHelp").textContent = $(".meeting-sources .source:has(:checked) .sr-only")?.textContent || "";
-  $("#sourceOpts").hidden = local;
-  $("#meetingLink").disabled = $("#repName").disabled = local;
-  $("#localLensOptions").hidden = !local;
-  $("#startCall").disabled = meetingStarting || (local && lensLanguage !== "available");
-  $("#startCall").textContent = meetingStarting ? (local ? "Starting…" : "Sending…")
-    : ({ mia: "Send assistant", "client-lens": "Start Client Lens" }[mode] || "Send bot");
+  $("#startCall").disabled = meetingStarting;
+  $("#startCall").textContent = meetingStarting ? "Sending…"
+    : ({ mia: "Send assistant", "meetstream-lens": "Send bot with Client Lens" }[mode] || "Send bot");
 }
-
-async function refreshLensSupport() {
-  const status = $("#localLensSupport");
-  const install = $("#installLensLanguage");
-  lensLanguage = null;
-  renderMeetingMode();
-  install.hidden = true;
-  status.textContent = "Checking on-device speech support…";
-  try {
-    lensLanguage = await lensAvailability();
-    install.hidden = !["downloadable", "downloading"].includes(lensLanguage);
-    status.textContent = lensLanguage === "available" ? "" : !install.hidden
-      ? "Download the English speech pack to process audio on this device."
-      : "On-device English speech recognition is unavailable in this browser.";
-  } catch (error) { status.textContent = error.message; }
-  renderMeetingMode();
-}
-
-$("#installLensLanguage").onclick = async ({ currentTarget: button }) => {
-  button.disabled = true;
-  $("#localLensSupport").textContent = "Downloading English speech pack…";
-  try {
-    if (!await installLensLanguage()) throw new Error("The speech pack download did not finish. Try again.");
-    await refreshLensSupport();
-  } catch (error) { $("#localLensSupport").textContent = error.message; }
-  finally { button.disabled = false; }
-};
 
 $("#meetingForm").addEventListener("change", event => {
-  if (event.target.name === "source") {
-    renderMeetingMode();
-    if (meetingMode() === "client-lens") refreshLensSupport();
-  }
+  if (event.target.name === "source") renderMeetingMode();
   $("#meetingStatus").textContent = "";
 });
-
-async function beginLocalLens() {
-  if (state.session) throw new Error("End the active bot call before starting Client Lens only.");
-  if (state.localLens) { show("live"); return; }
-  const controller = new AbortController();
-  const local = { controller, active: false };
-  state.localLens = local;
-  try {
-    const stop = await startLocalLens({
-      signal: controller.signal,
-      onCue(cue) {
-        if (state.localLens !== local) return;
-        const title = document.createElement("h3");
-        const detail = document.createElement("p");
-        title.textContent = cue.title;
-        detail.textContent = cue.text;
-        $("#localLensCue").replaceChildren(title, detail);
-        toast(cue, true);
-      },
-      onStop(message) {
-        if (state.localLens !== local) return;
-        state.localLens = null;
-        $("#localLensCue").replaceChildren();
-        $(".toast.live-cue")?.remove();
-        if (local.active) renderLiveView();
-        if (message) toast({ title: "Client Lens stopped", text: message });
-      },
-    });
-    if (!stop || state.localLens !== local) return;
-    local.active = true;
-    $("#localLensCue").innerHTML = '<p class="muted">Waiting for a coaching cue…</p>';
-    show("live");
-  } catch (error) {
-    if (state.localLens === local) state.localLens = null;
-    if (error.name === "NotAllowedError") throw new Error("Tab audio wasn’t shared. Start Client Lens again when you’re ready.");
-    throw error;
-  }
-}
-
-$("#stopLocalLens").onclick = () => state.localLens?.controller.abort();
-window.addEventListener("pagehide", () => state.localLens?.controller.abort());
 
 $("#meetingForm").addEventListener("submit", async (event) => {
   event.preventDefault();
   const status = $("#meetingStatus");
   const mode = meetingMode();
-  if (mode !== "client-lens" && !state.client) { status.textContent = "Select or save a client first."; return; }
+  if (!state.client) { status.textContent = "Select or save a client first."; return; }
   status.textContent = "";
   meetingStarting = true;
   renderMeetingMode();
   try {
-    if (mode === "client-lens") {
-      if (lensLanguage === "available") await beginLocalLens();
-      return;
-    }
     const session = await api("/api/sessions", { method: "POST", body: {
       clientId: state.client.id, source: mode === "mia" ? "mia" : "meetstream",
-      meetingLink: $("#meetingLink").value, repName: $("#repName").value, lensEnabled: false,
+      meetingLink: $("#meetingLink").value, repName: $("#repName").value, lensEnabled: mode === "meetstream-lens",
     } });
     if (state.client?.id !== session.clientId) await selectClient(session.clientId);
     state.client.kb = session.kb;
@@ -1208,7 +1122,6 @@ function toast(s, liveCue = false) {
 }
 
 renderMeetingMode();
-if (meetingMode() === "client-lens") refreshLensSupport();
 loadStatus().catch(showError);
 loadSettings().catch(showError);
 const initialNavigation = navigationRevision;

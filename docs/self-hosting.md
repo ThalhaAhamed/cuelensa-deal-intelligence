@@ -22,9 +22,7 @@ Copy `.env.example` to `.env` and set `GEMINI_API_KEY` or `ANTHROPIC_API_KEY`. S
 
 1. Set `MEETSTREAM_API_KEY` and create a strong `MIA_WEBHOOK_SECRET`.
 2. Set `PUBLIC_URL` to the HTTPS address of your tunnel or reverse proxy. For a local workspace, point the tunnel at the separate listener configured by `MIA_CALLBACK_PORT`.
-3. Select a client and choose **Meeting bot** or **Meeting assistant**. Enter the meeting link and your display name, then admit the bot if the platform requests it.
-
-For **Client Lens only**, open Cuelensa in desktop Chrome with on-device English speech recognition and share the meeting tab’s audio. The feature runs in the browser and produces live cues without creating a server session, saving a transcript, or generating a report. It does not use MeetStream.
+3. Select a client and choose **Meeting bot**, **Meeting bot + Client Lens**, or **Meeting assistant**. Enter the meeting link and your display name, then admit the bot if the platform requests it.
 
 Expose only the authenticated transcript and status callbacks and the bearer-token-protected `/mia-tools/:name` routes. Keep the dashboard and its WebSocket `/ws` private.
 

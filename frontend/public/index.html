@@ -133,9 +133,9 @@
             <form id="meetingForm">
               <div class="sources meeting-sources">
                 <label class="source" id="msSource"><input class="radio" type="radio" name="source" value="meetstream" checked />
-                  <div><b>Meeting bot</b><span class="sr-only">Joins silently and transcribes the call. Client Lens starts off.</span></div></label>
-                <label class="source"><input class="radio" type="radio" name="source" value="client-lens" />
-                  <div><b>Client Lens only</b><span class="sr-only">On-device cues from shared tab audio. No bot or report.</span></div></label>
+                  <div><b>Meeting bot</b><span class="sr-only">MeetStream records and transcribes the call for a report. Client Lens starts off.</span></div></label>
+                <label class="source"><input class="radio" type="radio" name="source" value="meetstream-lens" />
+                  <div><b>Meeting bot + Client Lens</b><span class="sr-only">Same MeetStream recording and report, with live coaching cues turned on.</span></div></label>
                 <label class="source" id="miaSource"><input class="radio" type="radio" name="source" value="mia" />
                   <div><b>Meeting assistant</b><span class="sr-only" id="miaSourceText">Ask the assistant about the selected client or ask it to log a follow-up.</span></div></label>
               </div>
@@ -143,11 +143,6 @@
               <div class="row" id="sourceOpts">
                 <label>Meeting link<input id="meetingLink" type="url" required placeholder="https://…" /></label>
                 <label>Your meeting name<input id="repName" placeholder="Helps identify you in the transcript" /></label>
-              </div>
-              <div id="localLensOptions" hidden>
-                <p class="muted">Open your meeting in another tab. Start Client Lens and share that tab’s audio for live cues. Cuelensa saves no audio or transcript.</p>
-                <p class="muted small" id="localLensSupport" role="status"></p>
-                <button class="btn sm" type="button" id="installLensLanguage" hidden>Download English speech pack</button>
               </div>
               <div class="meeting-actions">
                 <button class="btn primary" id="startCall" type="submit">Send bot</button>
@@ -234,16 +229,6 @@
           <h1>No live call</h1><p class="muted">Start a session from Prepare to see it here.</p>
           <div class="actions"><button class="btn primary" id="prepareFromLive">Prepare a call</button></div>
         </section>
-        <div id="localLensContent" hidden>
-          <div class="page-head prep-header">
-            <div><p class="section-context">Listening on this device</p><h1>Client Lens</h1><p class="muted">Live cues only. No bot, recording, or report.</p></div>
-            <button class="btn" type="button" id="stopLocalLens">Stop Client Lens</button>
-          </div>
-          <section class="tile">
-            <div class="tile-head"><h2>Current cue</h2></div>
-            <div id="localLensCue" aria-live="polite"><p class="muted">Waiting for a coaching cue…</p></div>
-          </section>
-        </div>
         <div id="liveContent" hidden>
         <div class="page-head">
           <div class="live-title"><span class="dot rec"></span><div><span class="label">Live call<span id="liveSource"></span><span id="botStatus" class="bot-status" hidden></span></span><h1 id="liveClient">-</h1></div></div>
