@@ -34,7 +34,10 @@ function show(view, { historyMode = "push", sessionId = view === "live" ? state.
   const reportChanged = view === "report" && $("#report").hidden === Boolean(sessionId);
   const changed = !destination.classList.contains("active") || reportChanged;
   navigationRevision++;
-  if (view !== "live") state.localLens?.controller.abort();
+  if (view !== "live") {
+    state.localLens?.controller.abort();
+    revealTechnicalCues(false);
+  }
   navigationTiles.forEach(tile => {
     if (tile.dataset.view === view) tile.setAttribute("aria-current", "page");
     else tile.removeAttribute("aria-current");
@@ -854,6 +857,7 @@ function renderLens(enabled) {
   if (!enabled) {
     $("#thinking").hidden = true;
     $(".toast.live-cue")?.remove();
+    revealTechnicalCues(false);
   }
 }
 
@@ -876,6 +880,8 @@ $("#liveLens").onchange = async (event) => {
 // ---------------- live
 function beginLive(s, historyMode = "push") {
   state.ws?.close();
+  state.technicalCues = new Map();
+  revealTechnicalCues(false);
   state.session = { id: s.id, client: s.client, source: s.source, lensEnabled: s.lensEnabled };
   $("#liveOverlayLink").href = `/overlay/?session=${encodeURIComponent(s.id)}`;
   $("#liveLens").disabled = s.source !== "meetstream";
@@ -886,7 +892,7 @@ function beginLive(s, historyMode = "push") {
   $("#liveCueCount").textContent = "0 cues";
   state.signals = []; state.filters.clear();
   $("#transcript").innerHTML = ""; $("#signals").innerHTML = "";
-  $("#suggestions").innerHTML = `<p class="muted small">Suggestions appear here and as pop-ups as the client speaks.</p>`;
+  $("#suggestions").innerHTML = '<p class="empty">General coaching cues appear as the client speaks.</p>';
   $("#liveClient").textContent = state.client.company || state.client.name;
   $("#liveSource").textContent = ` · ${SOURCES[s.source]}`;
   $("#botStatus").hidden = true;
@@ -908,7 +914,7 @@ function beginLive(s, historyMode = "push") {
     if (type === "lens") renderLens(data);
     if (type === "bot") { setBot(data); if (data.failed) toast({ kind: "MeetStream", title: data.label, text: data.message || "", priority: "high" }); }
     if (type === "commitment") toast({ kind: "commitment logged", title: data.commitment, text: `Owner: ${data.owner === "us" ? "our team" : "client"} · due ${data.due}` });
-    if (type === "status" && data === "ending") { $("#endCall").disabled = true; $("#endCall").textContent = "Building report…"; }
+    if (type === "status" && data === "ending") { revealTechnicalCues(false); $("#endCall").disabled = true; $("#endCall").textContent = "Building report…"; }
     if (type === "status" && data === "live") { $("#endCall").disabled = false; $("#endCall").textContent = "End call & build report"; }
     if (type === "utterance") addUtt(data, true);
     if (type === "signal") addSignal(data);
@@ -916,6 +922,7 @@ function beginLive(s, historyMode = "push") {
     if (type === "analyzing") $("#thinking").hidden = !data || !state.session.lensEnabled;
     if (type === "ended") showReport(data);
     if (type === "cancelled") {
+      revealTechnicalCues(false);
       $("#liveLens").disabled = true;
       $("#endCall").disabled = true;
       $("#endCall").textContent = "Call ended";
@@ -974,30 +981,68 @@ function renderSignals() {
     `<li><span class="tag t-${s.type}">${LABEL[s.type]}</span> <b>${esc(s.summary)}</b><q>${esc(s.speaker)}: ${esc(s.quote)}</q></li>`).join("");
 }
 
+function revealTechnicalCues(visible) {
+  const panel = $("#technicalCues");
+  panel.hidden = !visible;
+  const button = $("#revealTechnicalCues");
+  button.setAttribute("aria-expanded", String(visible));
+  button.textContent = visible ? "Hide technical cues" : "Reveal technical cues";
+  const box = $("#technicalSuggestions");
+  box.replaceChildren();
+  if (visible) {
+    for (const cue of state.technicalCues.values()) appendSuggestion(box, cue);
+    if (!box.children.length) box.innerHTML = '<p class="empty">No technical cues yet.</p>';
+  } else {
+    const dialog = $("#technicalSource");
+    if (dialog.open && dialog.dataset.live === "true") dialog.close();
+    if (dialog.dataset.live === "true") $("#technicalSourceBody").replaceChildren();
+  }
+}
+
+$("#revealTechnicalCues").onclick = () => revealTechnicalCues($("#technicalCues").hidden);
+
 function addSuggestion(s, popup) {
+  if (s.sources?.length) {
+    state.technicalCues.set(s.id, s);
+    if (!$("#technicalCues").hidden) appendSuggestion($("#technicalSuggestions"), s);
+    if (requestedCue === s.id && $("#view-live").classList.contains("active") && new URLSearchParams(location.search).get("cue") === s.id) {
+      requestedCue = null;
+      const url = new URL(location.href);
+      url.searchParams.delete("cue");
+      history.replaceState(null, "", url);
+      showCueDetails(s, null, true);
+    }
+    return;
+  }
   const box = $("#suggestions");
-  if (box.querySelector("p.muted")) box.innerHTML = "";
+  appendSuggestion(box, s);
+  $("#liveCueCount").textContent = `${box.children.length} ${box.children.length === 1 ? "cue" : "cues"}`;
+  if (popup && $("#view-live").classList.contains("active")) toast(s, true);
+}
+
+function appendSuggestion(box, s) {
+  box.querySelector("p.empty")?.remove();
   const el = document.createElement("div");
   el.className = `sug ${s.priority} ${s.status || ""}`; el.id = s.id;
   const sourced = Boolean(s.sources?.length);
   el.innerHTML = `<div class="k">${esc(s.kind.replace("_", " "))}</div><b>${esc(s.title)}</b>
     ${sourced ? `<div class="why">${esc(s.why)}</div>` : `<p>${esc(s.text)}</p><div class="why">${esc(s.why)}</div>`}
     <div class="btns">${sourced ? '<button class="btn sm" data-evidence>View source</button>' : ""}<button class="btn sm" data-a="used">✓ Used it</button><button class="btn sm" data-a="dismissed">Dismiss</button></div>`;
-  if (sourced) $("[data-evidence]", el).onclick = () => showTechnicalSource(s);
+  if (sourced) $("[data-evidence]", el).onclick = () => showCueDetails(s, null, true);
   $$("[data-a]", el).forEach((b) => b.addEventListener("click", () => {
-    el.classList.add(b.dataset.a);
+    el.classList.remove("used", "dismissed");
+    s.status = b.dataset.a;
+    el.classList.add(s.status);
     api(`/api/sessions/${state.session.id}/suggestions/${s.id}`, { method: "POST", body: { status: b.dataset.a } }).catch(() => {});
   }));
   box.prepend(el);
-  $("#liveCueCount").textContent = `${box.children.length} ${box.children.length === 1 ? "cue" : "cues"}`;
-  if (requestedCue === s.id && sourced) { requestedCue = null; showTechnicalSource(s); }
-  if (popup) toast(s, true);
 }
 
 const showTechnicalSource = cue => showCueDetails(cue);
 
-function showCueDetails(cue, meeting) {
+function showCueDetails(cue, meeting, live = false) {
   const dialog = $("#technicalSource");
+  dialog.dataset.live = String(live);
   const website = cue.sources?.some(source => source.type === "website");
   $("#technicalSourceTitle").textContent = meeting ? cue.title : website ? "Client website source" : "Technical source";
   $("#technicalSourceBody").innerHTML = `
@@ -1151,13 +1196,11 @@ function renderHistory() {
 function toast(s, liveCue = false) {
   const el = document.createElement("div");
   el.className = `toast ${s.priority || ""}`;
-  const sourced = liveCue && s.sources?.length;
-  el.innerHTML = `<b>${esc(s.title)}</b>${sourced ? '<button type="button" class="btn sm">View source</button>' : `<p>${esc(s.text)}</p>`}`;
+  el.innerHTML = `<b>${esc(s.title)}</b><p>${esc(s.text)}</p>`;
   if (liveCue) {
     $(".toast.live-cue")?.remove();
     el.classList.add("live-cue");
   }
-  if (sourced) $("button", el).onclick = () => showTechnicalSource(s);
   $("#toasts").prepend(el);
   while ($("#toasts").children.length > 3) $("#toasts").lastChild.remove();
   setTimeout(() => { el.classList.add("out"); setTimeout(() => el.remove(), 300); }, s.priority === "high" ? 11000 : 8000);

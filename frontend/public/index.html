@@ -258,7 +258,12 @@
 
           <div class="tile t-sugs">
             <div class="tile-head"><h2>Coaching cues</h2><span class="muted small" id="liveCueCount"></span></div>
-            <div id="suggestions" class="suggestions"><p class="empty">Suggestions appear here and as pop-ups as the client speaks.</p></div>
+            <button class="btn sm" id="revealTechnicalCues" type="button" aria-controls="technicalCues" aria-expanded="false">Reveal technical cues</button>
+            <div id="technicalCues" hidden>
+              <p class="muted small">Revealed cues are visible when you share this view.</p>
+              <div id="technicalSuggestions" class="suggestions"></div>
+            </div>
+            <div id="suggestions" class="suggestions"><p class="empty">General coaching cues appear as the client speaks.</p></div>
           </div>
 
           <div class="tile t-talk"><div class="tile-head"><h2>Talk ratio</h2></div><div id="liveTalkRatio"></div><p class="muted small">Share of transcript words</p></div>
