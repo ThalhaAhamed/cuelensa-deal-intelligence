@@ -598,7 +598,7 @@ main:has(#view-prep.active, #view-report.active #reportOverview:not([hidden])) .
 .bento-prep > .tile, #view-report .bento > .tile { padding: 13px 16px; }
 .bento-prep .tile-head, #view-report .tile-head { margin-bottom: 8px; }
 #meetingForm { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px 10px; }
-.meeting-sources, #meetingModeHelp, #localLensOptions, #meetingStatus { grid-column: 1 / -1; }
+.meeting-sources, #meetingModeHelp, #meetingStatus { grid-column: 1 / -1; }
 .meeting-sources { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; margin: 0; }
 .meeting-sources .source { position: relative; align-items: center; gap: 6px; min-height: 44px; padding: 5px 7px; line-height: 1.25; }
 .meeting-sources .source input { flex: none; margin: 0; }
@@ -606,10 +606,7 @@ main:has(#view-prep.active, #view-report.active #reportOverview:not([hidden])) .
 #sourceOpts input { margin-top: 3px; padding-block: 6px; }
 .meeting-actions { display: flex; justify-content: flex-start; align-items: end; }
 .meeting-actions .btn { min-height: 36px; }
-#localLensOptions { display: grid; justify-items: start; gap: 6px; }
-#localLensSupport:empty { display: none; }
 #liveOverlayLink { text-decoration: none; }
-#localLensCue p { margin-top: 4px; }
 .lens-control { display: inline-flex; align-items: center; gap: 9px; cursor: pointer; }
 .lens-control[hidden], #meetingStatus:empty { display: none; }
 .lens-control small { display: block; color: var(--muted); }

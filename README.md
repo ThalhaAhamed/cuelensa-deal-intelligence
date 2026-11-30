@@ -32,7 +32,7 @@ npm start
 
 Open [localhost:4000](http://localhost:4000). In **Prepare**, create a client, optionally add their public website, and generate a brief. Local analysis works without an AI key.
 
-To capture a call, configure a MeetStream API key and an [HTTPS callback route](docs/integrations.md#meetstream). Choose **Meeting bot**, paste your meeting link, and admit the bot if your host settings require it. In **Live call**, enable **Client Lens** to receive coaching and open the compact cue overlay. Choose **End call & build report** when you’re done.
+To capture a call, configure a MeetStream API key and an [HTTPS callback route](docs/integrations.md#meetstream). Choose **Meeting bot + Client Lens** for live coaching, or **Meeting bot** to start with coaching off. Paste your meeting link and admit the bot if your host settings require it. Choose **End call & build report** when you’re done.
 
 ## Installation
 
@@ -51,9 +51,9 @@ Prepare with client and product research, get compact cues as the conversation u
 | Workflow | What Cuelensa does |
 | --- | --- |
 | Prepare | Build a client brief from profile notes and public website research. Review crawl progress, refresh or remove the index, and open the source beside each researched discovery question. |
-| Meeting bot | Capture a live transcript from MeetStream. Optionally enable Client Lens for coaching cues and compact **View source** links. |
+| Meeting bot | Let MeetStream record and transcribe the call for a report. Client Lens starts off. |
+| Meeting bot + Client Lens | Start the same bot with live coaching on. The Lens uses the MeetStream transcript for cues and compact **View source** links. |
 | Meeting assistant | Use a wake phrase, usually **Hey MIA**, to ask about the selected client, search connected product docs, or log a follow-up. |
-| Client Lens only | Use local English recognition on shared tab audio in a supported desktop browser. This mode produces live cues without saving a transcript or report. |
 | Private Client Lens for Google Meet | Open a private Windows cue from Chrome. Click **View source** to open evidence in a separate box. [Install Client Lens](browser-extension/README.md) |
 | Reports | Review transcript-backed observations and explicit commitments with speaker quotes. Compare corrected terms with the raw transcript, track follow-ups, and export Markdown. |
 
@@ -140,7 +140,6 @@ GitHub Actions runs the test suite on Linux and Windows, verifies PostgreSQL and
 | --- | --- |
 | Bot waits in the lobby | Admit the bot in your meeting or check the host’s guest access settings. |
 | Bot joins but the transcript is empty | Confirm someone is audible in the meeting. Check MeetStream’s audio status and transcript job, then verify the callback origin. |
-| Client Lens only does not generate a report | This mode produces live cues. Use **Meeting bot** for an authorized call you intend to save and review. |
 
 [Full troubleshooting guide](docs/troubleshooting.md)
 

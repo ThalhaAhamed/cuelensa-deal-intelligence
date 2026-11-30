@@ -94,10 +94,16 @@ test("profile, brief, document, toggle, compact overlay, report, and deletion wo
   });
   await page.getByRole("button", { name: "Approve source for Fictional integration guide.txt" }).click();
   await expect(page.getByText("Approved source", { exact: true })).toBeVisible();
+  await expect(page.getByRole("radio", { name: /^Meeting bot MeetStream/ })).toBeChecked();
+  await expect(page.getByRole("button", { name: "Send bot", exact: true })).toBeVisible();
+  await page.getByRole("radio", { name: /^Meeting bot \+ Client Lens/ }).check();
+  await expect(page.locator("#meetingModeHelp")).toHaveText("Same MeetStream recording and report, with live coaching cues turned on.");
   await page.getByRole("textbox", { name: "Meeting link", exact: true }).fill("https://meet.google.com/abc-defg-hij");
   await page.getByRole("textbox", { name: "Your meeting name", exact: true }).fill("Demo Presenter");
-  await page.getByRole("button", { name: "Send bot", exact: true }).click();
+  await page.getByRole("button", { name: "Send bot with Client Lens", exact: true }).click();
   const lens = page.getByRole("switch", { name: "Client Lens", exact: true });
+  await expect(lens).toBeChecked();
+  await lens.uncheck();
   await expect(lens).not.toBeChecked();
   await lens.check();
   await expect(lens).toBeChecked();
