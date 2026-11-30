@@ -29,10 +29,13 @@ const facets = [
     probe: "What’s the latency target, and where should we measure it?" },
 ];
 
+// The rep asking about the client's own setup, such as "Which identity provider do you use?"
+const askingClient = /\b(?:do|did|are|have|will|would)\s+you\s+(?:use|using|have|run|currently|already|plan|need|want)\b|\byour\s+(?:team|company|current|existing|setup|stack|process|side|users|receiver|identity provider|idp)\b|\bwhich\b.*\b(?:you|your)\b/i;
+
 export function latestClientQuestion(utterances, recent = []) {
-  const index = utterances.findLastIndex(line => line.role === "client" &&
-    (question.test(line.text) || (leadFollowUp.test(line.text) && facets.some(item => item.mention.test(line.text)))));
-  if (index < 0) return null;
+  const asks = line => question.test(line.text) || (leadFollowUp.test(line.text) && facets.some(item => item.mention.test(line.text)));
+  const index = utterances.findLastIndex(line => line.role === "client" && asks(line));
+  if (index < 0) return repQuestion(utterances);
   const line = utterances[index];
   const sentences = line.text.split(/(?<=[.!?])\s+/);
   const at = sentences.findLastIndex(part => question.test(part));
@@ -46,6 +49,19 @@ export function latestClientQuestion(utterances, recent = []) {
   const contextual = Boolean(!direct && anchor && (facet || leadFollowUp.test(spoken) || followUp.test(spoken)));
   if (!direct && !contextual) return null;
   return { question: line.text, anchor: contextual ? anchor.text : "", facet };
+}
+
+// Live transcription can credit a client's question to the previous speaker when turns change quickly. A direct
+// technical question credited to the rep still gets a sourced answer, unless the rep is asking about the client's setup.
+function repQuestion(utterances) {
+  const line = utterances.findLast(turn => turn.role === "rep" && question.test(turn.text));
+  if (!line) return null;
+  const sentences = line.text.split(/(?<=[.!?])\s+/);
+  const at = sentences.findLastIndex(part => question.test(part));
+  const spoken = normalizeTechnicalTerms(sentences[at]);
+  const topic = at > 0 ? normalizeTechnicalTerms(`${sentences[at - 1]} ${sentences[at]}`) : spoken;
+  if (!technical.test(topic) || askingClient.test(spoken)) return null;
+  return { question: line.text, anchor: "", facet: facets.find(item => item.mention.test(spoken)), fromRep: true };
 }
 
 export function findTechnicalSource(client, utterances, recent = [], target = latestClientQuestion(utterances, recent)) {
