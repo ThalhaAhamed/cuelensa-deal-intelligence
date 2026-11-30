@@ -7,7 +7,7 @@ import path from "node:path";
 import test from "node:test";
 import { promisify } from "node:util";
 
-test("Windows private Lens verifies both windows before accepting cues and closes with Chrome", {
+test("Windows private Lens keeps answers and sources protected in both pointer modes", {
   skip: process.platform !== "win32",
   timeout: 15000,
 }, async t => {
@@ -16,7 +16,7 @@ test("Windows private Lens verifies both windows before accepting cues and close
   try {
     await promisify(execFile)("powershell.exe", [
       "-NoProfile", "-NonInteractive", "-File", path.resolve("browser-extension/windows/install.ps1"),
-      "-BuildOnly", "-InstallDirectory", folder, "-ExtensionId", "a".repeat(32),
+      "-BuildOnly", "-SmokeTest", "-InstallDirectory", folder, "-ExtensionId", "a".repeat(32),
     ], { windowsHide: true });
     host = spawn(path.join(folder, "PrivateLens.exe"), { windowsHide: true });
     const exited = once(host, "exit");
@@ -27,6 +27,14 @@ test("Windows private Lens verifies both windows before accepting cues and close
       host.stdin.write(Buffer.concat([length, payload]));
     }
     let buffer = Buffer.alloc(0);
+    let layered = false;
+    let checkedAnswer = false;
+    const answer = "The live transcript is sent to a webhook.";
+    const citation = {
+      ownership: "Product capability",
+      name: "Fixture documentation",
+      quote: "A longer excerpt that wraps in the private source window. ".repeat(5),
+    };
     for await (const chunk of host.stdout) {
       buffer = Buffer.concat([buffer, chunk]);
       while (buffer.length >= 4 && buffer.length >= 4 + buffer.readUInt32LE(0)) {
@@ -43,18 +51,31 @@ test("Windows private Lens verifies both windows before accepting cues and close
         if (reply.type === "ready") {
           assert.ok(reply.value.cueOpacity > 0 && reply.value.cueOpacity <= 1);
           assert.ok(reply.value.sourcesOpacity > 0 && reply.value.sourcesOpacity <= 1);
+          layered = reply.value.cueOpacity < 1;
           send({
             title: "Fixture cue with a long title that wraps across the private card",
+            text: answer,
             link: "https://example.test/?session=mtg_a11ce&cue=sug_a11ce",
-            sources: [{
-              ownership: "Product capability",
-              name: "Fixture documentation",
-              quote: "A longer excerpt that wraps in the private source window. ".repeat(5),
-            }],
+            sources: [citation],
           });
           send({ action: "showSources" });
         } else {
-          assert.deepEqual(reply, { type: "sourcesVisible", value: true });
+          assert.deepEqual(reply, { type: "sourceCheck", value: {
+            visible: true,
+            cards: 1,
+            answer: checkedAnswer ? citation.quote.slice(0, 280) : answer,
+            pointer: layered ? { on: true, off: false, sourceOn: false, sourceOff: false, restored: true } : null,
+          } });
+          if (!checkedAnswer) {
+            checkedAnswer = true;
+            send({
+              title: "Cue from an older feed",
+              link: "https://example.test/?session=mtg_a11ce&cue=sug_faded",
+              sources: [citation],
+            });
+            send({ action: "showSources" });
+            continue;
+          }
           host.stdin.end();
           assert.deepEqual(await exited, [0, null]);
           return;

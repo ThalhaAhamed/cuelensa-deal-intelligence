@@ -121,6 +121,7 @@ test("profile, brief, document, toggle, compact overlay, report, and deletion wo
   const sourceButton = overlay.getByRole("link", { name: "View source", exact: true });
   await expect(sourceButton).toBeVisible();
   await expect(overlay.locator("#sayText")).toBeHidden();
+  await expect(overlay.locator("#sayText")).toHaveText("Live transcript updates are delivered to a webhook.");
   const reveal = page.getByRole("button", { name: "Reveal technical cues" });
   const workspaceSource = page.getByRole("button", { name: "View source", exact: true });
   await expect(reveal).toHaveAttribute("aria-expanded", "false");

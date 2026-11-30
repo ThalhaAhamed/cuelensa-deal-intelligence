@@ -1,7 +1,8 @@
 param(
     [Parameter(Mandatory)][ValidatePattern('^[a-p]{32}$')][string]$ExtensionId,
     [string]$InstallDirectory = (Join-Path $env:LOCALAPPDATA 'Cuelensa\PrivateLens'),
-    [switch]$BuildOnly
+    [switch]$BuildOnly,
+    [switch]$SmokeTest
 )
 $ErrorActionPreference = 'Stop'
 $nativeName = 'ai.cuelensa.private_lens'
@@ -9,7 +10,10 @@ $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if (-not (Test-Path -LiteralPath $compiler)) { throw 'The Windows .NET Framework C# compiler was not found.' }
 New-Item -ItemType Directory -Path $InstallDirectory -Force | Out-Null
 $binary = Join-Path $InstallDirectory 'PrivateLens.exe'
-& $compiler /nologo /target:winexe /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Web.Extensions.dll "/out:$binary" (Join-Path $PSScriptRoot 'PrivateLens.cs')
+if ($SmokeTest -and -not $BuildOnly) { throw 'Smoke test builds cannot be registered with Chrome.' }
+$defines = @()
+if ($SmokeTest) { $defines += '/define:SMOKE_TEST' }
+& $compiler /nologo /target:winexe @defines /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Web.Extensions.dll "/out:$binary" (Join-Path $PSScriptRoot 'PrivateLens.cs')
 if ($LASTEXITCODE) { throw 'Private Lens compilation failed.' }
 if (-not $BuildOnly) {
     $manifest = Join-Path $InstallDirectory 'native-host.json'

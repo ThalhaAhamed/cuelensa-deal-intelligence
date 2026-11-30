@@ -1,6 +1,6 @@
 # Client Lens for Google Meet
 
-Client Lens opens a private Windows cue over Google Meet. **View source** opens a separate private evidence box with citations and links. Drag either window by its header. Clicks on the cue text go through to Meet on supported layered Windows displays.
+Client Lens shows the live answer or coaching cue in a private Windows window over Google Meet. **View source** opens a separate private evidence box with citations and links. Drag either window by its header. Use **Click-through** in the Lens header to choose whether clicks on the cue text reach Meet on supported layered Windows displays. The header and **View source** remain clickable in either mode.
 
 1. In Chrome, open **Extensions**, enable **Developer mode**, and choose **Load unpacked**. Select this directory and copy the extension ID from **Details**.
 2. From this directory, run `powershell -File .\windows\install.ps1 -ExtensionId YOUR_EXTENSION_ID`.
