@@ -59,6 +59,17 @@ test("requests and unfinished interim questions don't reuse the previous sentenc
   assert.ok(latestClientQuestion([said("How long are audit logs")], [], { interim: true }));
 });
 
+test("follow-ups only borrow an earlier topic when they open the turn and name a facet while interim", () => {
+  const recent = [said("And what about retries if our receiver is down?"), said("Retried for 24 hours.", "rep")];
+  // From the live call: the pain point's "that" means the spreadsheets, not the earlier webhook question.
+  const pain = said("Our team spends hours every week copying shipment updates into spreadsheets by hand. How does your product help with that?");
+  assert.equal(latestClientQuestion([pain], recent), null);
+  const webhook = [said("Do webhooks fire within 2 seconds of an event?"), said("Yes.", "rep")];
+  assert.equal(latestClientQuestion([said("And what about")], webhook, { interim: true }), null);
+  assert.ok(latestClientQuestion([said("And what about retries")], webhook, { interim: true }));
+  assert.ok(latestClientQuestion([said("Can you confirm that it integrates specifically with Okta?")]));
+});
+
 test("politeness is not reported as a pain point", () => {
   for (const text of ["No problem. I was asking about SSO.", "That's not a problem for us."]) {
     const result = analyzeLive({ newUtterances: [said(text)], client: { name: "Example" } });

@@ -12,7 +12,7 @@ const stem = (word) => word.length > 4 && /(?:ies|ied)$/.test(word) ? `${word.sl
   : word.length > 3 && word.endsWith("s") && !word.endsWith("ss") ? word.slice(0, -1) : word;
 const terms = (text) => new Set((text.toLowerCase().match(/[a-z0-9_-]{3,}/g) || [])
   .filter((word) => !ignored.has(word)).map(stem));
-const technical = /\b(api|saml|sso|oauth|soc\s*2|security|authentication|encrypted|encryption|webhooks?|integration|salesforce|hubspot|compliance|residency|retention|permissions|audit|deployment|latency|rate limits?|pricing|implementation|supported platforms?)\b/i;
+const technical = /\b(api|saml|sso|oauth|soc\s*2|security|authentication|encrypted|encryption|webhooks?|integrat\w*|salesforce|hubspot|compliance|residency|retention|permissions|audit|deployment|latency|rate limits?|pricing|implementation|supported platforms?)\b/i;
 // Meeting transcripts can end a question with a period or leave off punctuation.
 const question = /\?|(?:^|[.!?]\s+)(?:(?:also|so|and|just to clarify)[, ]+)*(?:can|could|would|do|does|is|are|will|how|what|where|which|when|who)\b|\b(can you|do you|does your|how does|whether)\b|\b(?:asking|wondering|checking|know|confirm)\s+if\b/i;
 const leadFollowUp = /^(?:(?:and|also)[, ]+|(?:what|how) about\b)/i;
@@ -51,7 +51,10 @@ export function latestClientQuestion(utterances, recent = [], { interim = false 
   const anchor = [...recent, ...utterances.slice(0, index)].slice(-5)
     .findLast(turn => turn.role === "client" && technical.test(normalizeTechnicalTerms(turn.text)));
   const direct = technical.test(topic);
-  const contextual = Boolean(!direct && anchor && (facet || leadFollowUp.test(spoken) || followUp.test(spoken)));
+  // A follow-up refers back to an earlier question only when it opens the turn: in "We copy updates by hand.
+  // How does your product help with that?", "that" is the sentence before. Interim text must name its facet.
+  const contextual = Boolean(!direct && anchor && at <= 0 &&
+    (facet || (!interim && (leadFollowUp.test(spoken) || followUp.test(spoken)))));
   if (!direct && !contextual) return null;
   return { question: line.text, anchor: contextual ? anchor.text : "", facet };
 }
