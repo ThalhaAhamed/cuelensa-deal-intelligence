@@ -259,8 +259,6 @@ main:focus { outline: none; }
 @keyframes blink { 50% { opacity: .35; } }
 .bot-status { color: var(--buy); text-transform: none; letter-spacing: 0; }
 .bot-status.failed { color: var(--pain); }
-.counts { display: flex; flex-wrap: wrap; gap: 8px; }
-.counts .tag { font-size: 12px; padding: 5px 10px; }
 
 .transcript { flex: 1; min-height: 340px; max-height: 62vh; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 4px 6px 4px 0; }
 .utt { max-width: 82%; }

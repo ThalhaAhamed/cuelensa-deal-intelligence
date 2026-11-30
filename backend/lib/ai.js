@@ -86,8 +86,10 @@ website citations. Distinguish website claims from assumptions and avoid re-aski
 export async function analyzeLive({ c, kb, transcript, newUtterances, recentSuggestions, alreadySeen, localOnly = false }) {
   const batchStart = transcript.indexOf(newUtterances[0]);
   const earlier = transcript.slice(0, batchStart >= 0 ? batchStart : Math.max(0, transcript.length - newUtterances.length));
-  const technicalQuestion = localOnly ? null : latestClientQuestion(newUtterances, earlier);
-  const answer = technicalQuestion ? findTechnicalSource(c, newUtterances, earlier, technicalQuestion) : null;
+  const asked = localOnly ? null : latestClientQuestion(newUtterances, earlier);
+  const answer = asked ? findTechnicalSource(c, newUtterances, earlier, asked) : null;
+  // A question credited to the rep only counts when an approved source answers it; otherwise coach as usual.
+  const technicalQuestion = asked?.fromRep && !answer ? null : asked;
   const websiteCue = localOnly || technicalQuestion ? null : websiteCallCue(c, newUtterances, recentSuggestions);
   const withSource = (result) => {
     if (websiteCue) return { ...result, suggestions: [websiteCue] };

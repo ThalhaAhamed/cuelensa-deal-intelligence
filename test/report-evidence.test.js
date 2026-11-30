@@ -39,7 +39,8 @@ test("live source matching recognizes split technical terms and keeps quoted evi
     question: spoken.text, sources: [{ id: doc.id, name: doc.name, quote }],
   });
   assert.equal(findTechnicalSource({ documents: [{ ...doc, approved_technical: false }] }, [spoken]), null);
-  assert.equal(findTechnicalSource({ documents: [doc] }, [{ ...spoken, role: "rep" }]), null);
+  // A rep asking about the client's setup is not answered from product sources.
+  assert.equal(findTechnicalSource({ documents: [doc] }, [{ role: "rep", text: "Do you use web hooks for live transcript updates?" }]), null);
 });
 
 test("a payload follow-up uses the recent webhook topic and requires payload evidence", () => {

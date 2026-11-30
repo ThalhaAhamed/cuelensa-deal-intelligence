@@ -3,7 +3,7 @@ import { analyzeLive, generateReport, updateProfile } from "./ai.js";
 import { getClient, saveMeeting, newId } from "./store.js";
 import { recoverTranscript, removeBot } from "./meetstream.js";
 import { websiteRevision } from "./website-index.js";
-import { normalizeTechnicalTerms } from "./technical-sources.js";
+import { findTechnicalSource, latestClientQuestion, normalizeTechnicalTerms } from "./technical-sources.js";
 
 const sessions = new Map(); // meetingId -> Session
 const botIndex = new Map(); // meetstream bot_id -> meetingId
@@ -14,6 +14,8 @@ const MAX_WAIT_MS = 7000; // analyse anyway after this long if anything substant
 // arrive within STITCH_MS are joined into one utterance before analysis.
 const STITCH_MS = Number(process.env.MIA_STITCH_MS || 1800);
 const STITCH_MAX_WORDS = 40;
+const QUESTION_HOLD_MS = 300;
+const ANSWER_REPEAT_MS = 20000;
 // Pop-up budget: after a suggestion, wait COOLDOWN_MS before the next (high-priority ones after half of it).
 const COOLDOWN_MS = Number(process.env.MIA_SUGGESTION_COOLDOWN_MS || 25000);
 // MeetStream doesn't always report the meeting ending (for example if someone stays in the room). After this much
@@ -59,6 +61,7 @@ class Session {
     this.lensRevision = 0;
     this.lensCue = null;
     this.hold = null; // fragment being stitched
+    this.documents = client.documents || []; // refreshed on each analysis; used to answer from interim text
     this.lastSuggestionAt = 0;
     this.lastSourceCueAt = 0;
     this.droppedSuggestions = 0;
@@ -118,7 +121,13 @@ class Session {
       this.hold = u;
     }
     clearTimeout(this.holdTimer);
-    this.holdTimer = setTimeout(() => this.flushHold(), STITCH_MS);
+    // A finished technical question shouldn't wait for more fragments: its sourced answer is needed now.
+    const asking = this.hold.role === "client" && this.asksTechnical([this.hold], this.transcript.slice(-5));
+    this.holdTimer = setTimeout(() => this.flushHold(), asking ? QUESTION_HOLD_MS : STITCH_MS);
+  }
+
+  asksTechnical(lines, recent) {
+    return this.lensEnabled && Boolean(latestClientQuestion(lines, recent));
   }
 
   flushHold() {
@@ -196,7 +205,8 @@ class Session {
 
   schedule() {
     const substantive = this.pending.filter((u) => u.role === "client" && u.substantive).length;
-    if (substantive >= MIN_NEW) return this.analyze();
+    const earlier = this.transcript.slice(0, this.transcript.length - this.pending.length).slice(-5);
+    if (substantive >= MIN_NEW || (substantive && this.asksTechnical(this.pending, earlier))) return this.analyze();
     clearTimeout(this.timer);
     if (this.pending.some((u) => u.substantive)) this.timer = setTimeout(() => this.analyze(), MAX_WAIT_MS);
   }
@@ -208,15 +218,46 @@ class Session {
     const since = now - (sourced ? this.lastSourceCueAt : this.lastSuggestionAt);
     const wait = s.priority === "high" ? COOLDOWN_MS / 2 : COOLDOWN_MS;
     const answering = Boolean(s.why) && (s.technical || (sourced && s.kind === "solution"));
-    const dup = answering
+    // A question answered from interim text arrives again as it grows and as its final result: show it once.
+    const p = this.previewed;
+    const previewed = answering && p && now - p.at < ANSWER_REPEAT_MS && p.text === norm(s.text) &&
+      questionKey(s.why).includes(p.key);
+    const dup = previewed || (answering
       ? this.suggestions.some((x) => x.id === this.lensCue &&
           questionKey(x.why) === questionKey(s.why) && norm(x.text) === norm(s.text))
       : this.suggestions.some((x) => ((!sourced || !x.sources?.length) && norm(x.title) === norm(s.title)) ||
-          norm(x.text) === norm(s.text));
+          norm(x.text) === norm(s.text)));
     if (dup || (!answering && since < wait)) { this.droppedSuggestions++; return false; }
     if (!answering) this.lastSuggestionAt = now;
     if (sourced) this.lastSourceCueAt = now;
     return true;
+  }
+
+  show(s) {
+    if (!this.admitSuggestion(s)) return false;
+    const sug = { ...s, id: newId("sug"), at: Date.now(), status: "new" };
+    this.suggestions.push(sug);
+    this.lensCue = sug.id;
+    this.emit("suggestion", sug);
+    return true;
+  }
+
+  /**
+   * Raw-mode interim text: answer a technical question from an approved source while the client is still speaking.
+   * Interim text never enters the transcript; the final result is analysed as usual, and its repeat is dropped.
+   */
+  previewQuestion({ text, ts = Date.now(), ...details }) {
+    text = (text || "").trim();
+    if (!text || !this.lensEnabled || this.status !== "live" || this.transcriptClosed) return false;
+    const line = this.makeUtterance({ ...details, text, ts });
+    const recent = this.transcript.slice(-5);
+    const target = latestClientQuestion([line], recent, { interim: true });
+    const answer = target && findTechnicalSource({ documents: this.documents }, [line], recent, target);
+    if (!answer) return false;
+    const shown = this.show({ kind: "solution", title: "Technical source available", text: answer.sources[0].quote,
+      why: answer.question, priority: "high", sources: answer.sources });
+    if (shown) this.previewed = { key: questionKey(answer.question), text: norm(answer.sources[0].quote), at: Date.now() };
+    return shown;
   }
 
   analyze() {
@@ -235,6 +276,7 @@ class Session {
     this.emit("analyzing", true);
     try {
       const fresh = await getClient(this.client.id);
+      if (fresh?.documents) this.documents = fresh.documents;
       const { c, kb } = this.researchContext(fresh);
       const r = await analyzeLive({
         c: { ...c, documents: fresh?.documents || [] },
@@ -249,13 +291,7 @@ class Session {
         this.emit("signal", sig);
       }
       const ranked = [...(r.suggestions || [])].sort((a, b) => (a.priority === "high" ? -1 : 0) - (b.priority === "high" ? -1 : 0));
-      for (const s of ranked) {
-        if (!this.admitSuggestion(s)) continue;
-        const sug = { ...s, id: newId("sug"), at: Date.now(), status: "new" };
-        this.suggestions.push(sug);
-        this.lensCue = sug.id;
-        this.emit("suggestion", sug);
-      }
+      for (const s of ranked) this.show(s);
       this.sentiment = r.sentiment || this.sentiment;
       this.deal_temperature = r.deal_temperature ?? this.deal_temperature;
       this.emit("pulse", { sentiment: this.sentiment, deal_temperature: this.deal_temperature, engine: r.engine });

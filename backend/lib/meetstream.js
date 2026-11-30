@@ -34,7 +34,11 @@ function eventTime(value) {
   return Number.isFinite(timestamp) ? timestamp : undefined;
 }
 
-/** Create a bot with sentence-level live transcription streamed to our webhook, and lifecycle events to callbackUrl. */
+// Raw mode streams interim text while someone is still speaking (is_final: false) and a final result per phrase.
+// Client Lens matches technical questions on the interim text; only final results enter the transcript.
+export const transcriptMode = () => process.env.MIA_MEETSTREAM_TRANSCRIPT_MODE === "sentence" ? "sentence" : "raw";
+
+/** Create a bot with live transcription streamed to our webhook, and lifecycle events to callbackUrl. */
 export async function createBot({ meetingLink, webhookUrl, callbackUrl, meetingId, botName = "MIA Notetaker" }) {
   if (!key()) throw new Error("MEETSTREAM_API_KEY is not set");
   const body = {
@@ -45,7 +49,7 @@ export async function createBot({ meetingLink, webhookUrl, callbackUrl, meetingI
     callback_url: callbackUrl,
     live_transcription_required: { webhook_url: webhookUrl },
     recording_config: {
-      transcript: { provider: { meetstream_streaming: { transcription_mode: "sentence" } } },
+      transcript: { provider: { meetstream_streaming: { transcription_mode: transcriptMode() } } },
     },
     custom_attributes: { mia_meeting_id: meetingId },
   };
@@ -59,11 +63,10 @@ export async function removeBot(botId) {
   catch (e) { console.warn("[meetstream] remove_bot failed:", e.message); }
 }
 
-/** Normalise a live-transcript webhook POST into an utterance, or null for partials / other events. */
+/** Normalise a live-transcript webhook POST into an utterance (`partial` for raw-mode interim text), or null. */
 export function parseTranscriptEvent(p) {
   if (!p || typeof p !== "object") return null;
-  if (p.is_final === false) return null; // raw-mode interim result
-  if (p.transcription_mode === "word_level") return null; // word fragments; we request sentence mode
+  if (p.transcription_mode === "word_level") return null; // word fragments; we request raw or sentence mode
   const text = p.utterance || p.transcript || p.text;
   if (typeof text !== "string" || !text.trim()) return null;
   const speaker = [p.speakerName, p.speaker_name, p.speaker].find(name => typeof name === "string" && name.trim());
@@ -73,6 +76,7 @@ export function parseTranscriptEvent(p) {
     botId: p.bot_id,
     meetingId: p.custom_attributes?.mia_meeting_id,
     deliveryKey: ts === undefined ? undefined : JSON.stringify([p.timestamp, id ?? speaker, text]),
+    partial: p.is_final === false,
     utterance: { speaker, speakerId: id, text, ts },
   };
 }
