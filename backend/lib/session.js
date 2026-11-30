@@ -3,6 +3,7 @@ import { analyzeLive, generateReport, updateProfile } from "./ai.js";
 import { getClient, saveMeeting, newId } from "./store.js";
 import { recoverTranscript, removeBot } from "./meetstream.js";
 import { websiteRevision } from "./website-index.js";
+import { normalizeTechnicalTerms } from "./technical-sources.js";
 
 const sessions = new Map(); // meetingId -> Session
 const botIndex = new Map(); // meetstream bot_id -> meetingId
@@ -28,6 +29,8 @@ export function isSubstantive(text) {
   return w.length >= 2 && !w.every((x) => FILLER.test(x));
 }
 const norm = (s) => s.toLowerCase().replace(/[^a-z0-9 ]/g, "").trim();
+const questionKey = (text) => norm(normalizeTechnicalTerms(text || "")
+  .replace(/^(?:(?:sure|so|okay|right|yes)[,.!\s]+)+/i, "")).replace(/\s+/g, " ");
 
 class Session {
   constructor({ client, kb, repName, source, meetCode, lensEnabled = true }) {
@@ -198,14 +201,19 @@ class Session {
     if (this.pending.some((u) => u.substantive)) this.timer = setTimeout(() => this.analyze(), MAX_WAIT_MS);
   }
 
-  /** Keep at most one pop-up per cooldown window, and never repeat a title or coaching line. */
+  /** Refresh sourced answers for distinct questions. Keep unsolicited coaching on a cooldown. */
   admitSuggestion(s) {
     const now = Date.now();
     const sourced = Boolean(s.sources?.length);
     const since = now - (sourced ? this.lastSourceCueAt : this.lastSuggestionAt);
     const wait = s.priority === "high" ? COOLDOWN_MS / 2 : COOLDOWN_MS;
-    const dup = this.suggestions.some((x) => ((!s.sources?.length || !x.sources?.length) && norm(x.title) === norm(s.title)) || norm(x.text) === norm(s.text));
-    if (dup || since < wait) { this.droppedSuggestions++; return false; }
+    const answering = sourced && s.kind === "solution" && Boolean(s.why);
+    const dup = answering
+      ? this.suggestions.some((x) => x.id === this.lensCue &&
+          questionKey(x.why) === questionKey(s.why) && norm(x.text) === norm(s.text))
+      : this.suggestions.some((x) => ((!sourced || !x.sources?.length) && norm(x.title) === norm(s.title)) ||
+          norm(x.text) === norm(s.text));
+    if (dup || (!answering && since < wait)) { this.droppedSuggestions++; return false; }
     this.lastSuggestionAt = now;
     if (sourced) this.lastSourceCueAt = now;
     return true;

@@ -122,6 +122,19 @@ test("profile, brief, document, toggle, compact overlay, report, and deletion wo
   await expect(sourceButton).toBeVisible();
   await expect(overlay.locator("#sayText")).toBeHidden();
   await expect(overlay.locator("#sayText")).toHaveText("Live transcript updates are delivered to a webhook.");
+  const firstSource = await sourceButton.getAttribute("href");
+  const followUp = "How does using an existing session affect delivery of live transcript updates to the webhook?";
+  const sendQuestion = async (utterance) => {
+    const response = await request.post(origin + callback.pathname + callback.search, {
+      data: { bot_id: "browser-fixture-bot", speakerName: "Fictional Contact", utterance },
+    });
+    expect(response.ok()).toBeTruthy();
+    await expect(page.locator("#transcript")).toContainText(utterance);
+  };
+  await sendQuestion(followUp);
+  await expect(sourceButton).not.toHaveAttribute("href", firstSource);
+  const followUpSource = await sourceButton.getAttribute("href");
+  await sendQuestion(`Sure. ${followUp}`);
   const reveal = page.getByRole("button", { name: "Reveal technical cues" });
   const workspaceSource = page.getByRole("button", { name: "View source", exact: true });
   await expect(reveal).toHaveAttribute("aria-expanded", "false");
@@ -129,7 +142,8 @@ test("profile, brief, document, toggle, compact overlay, report, and deletion wo
   await expect(workspaceSource).toHaveCount(0);
   await reveal.click();
   await expect(page.getByRole("button", { name: "Hide technical cues" })).toHaveAttribute("aria-expanded", "true");
-  await workspaceSource.click();
+  await expect(workspaceSource).toHaveCount(2);
+  await workspaceSource.first().click();
   await expect(page.getByRole("dialog")).toContainText("Live transcript updates are delivered to a webhook.");
   await page.getByRole("button", { name: "Close", exact: true }).click();
   await page.getByRole("button", { name: "Hide technical cues" }).click();
@@ -143,22 +157,24 @@ test("profile, brief, document, toggle, compact overlay, report, and deletion wo
   const detailsEvent = overlay.waitForEvent("popup");
   await sourceButton.click();
   const details = await detailsEvent;
+  await expect(details.getByRole("dialog")).toContainText(followUp);
   await expect(details.getByRole("dialog")).toContainText("Live transcript updates are delivered to a webhook.");
+  await expect(sourceButton).toHaveAttribute("href", followUpSource);
   await details.reload();
   await expect(details.getByRole("button", { name: "Reveal technical cues" })).toBeVisible();
   await expect(details.getByRole("dialog")).toBeHidden();
   await details.close();
   await page.getByRole("button", { name: "End call & build report" }).click();
   await expect(page.getByRole("button", { name: "Download report" })).toBeVisible();
-  await expect(page.locator(".report-narrative")).toContainText("1-turn call with Browser Test Company");
+  await expect(page.locator(".report-narrative")).toContainText("3-turn call with Browser Test Company");
   await expect(page.getByRole("heading", { name: "Technical sources", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: /^View source/ }).click();
+  await page.getByRole("button", { name: /^View source/ }).first().click();
   await expect(page.getByRole("dialog")).toContainText("Live transcript updates are delivered to a webhook.");
   await page.getByRole("button", { name: "Close", exact: true }).click();
   await expect(page.getByText("No agreed follow-ups were captured.")).toBeVisible();
-  await page.getByText("Corrected transcript (1 line)", { exact: true }).click();
+  await page.getByText("Corrected transcript (3 lines)", { exact: true }).click();
   await expect(page.locator(".report-transcript").getByText(/We need a two-second latency target/)).toBeVisible();
-  await page.getByText("Raw transcript (1 line)", { exact: true }).click();
+  await page.getByText("Raw transcript (3 lines)", { exact: true }).click();
   await expect(page.locator(".report-transcript").getByText(/We need a 2 2nd latency target/)).toBeVisible();
   const reportAxe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
   expect(reportAxe.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(node => node.target) }))).toEqual([]);
