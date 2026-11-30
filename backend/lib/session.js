@@ -348,6 +348,14 @@ export function startSession(opts) {
   return s;
 }
 export const getSession = (id) => sessions.get(id);
+export function forgetCompletedClientSessions(clientId) {
+  for (const [id, session] of sessions) {
+    if (session.client.id !== clientId || session.status !== "ended") continue;
+    sessions.delete(id);
+    for (const listener of session.listeners) listener.close(1000, "Client deleted");
+    session.listeners.clear();
+  }
+}
 export const describeSession = (s) => ({ id: s.id, client: s.client.company || s.client.name, clientId: s.client.id,
   source: s.source, status: s.status, started_at: s.started_at, lensEnabled: s.lensEnabled, meetCode: s.meetCode });
 /** The workspace can resume pending calls and reports, while the overlay follows active conversations. */

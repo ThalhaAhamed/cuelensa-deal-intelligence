@@ -46,7 +46,7 @@ async function connect(id, info) {
   setLens(info.lensEnabled);
   const socket = ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws?session=${id}`);
   socket.onclose = () => {
-    if (meetCode && ws === socket && !finishing) connect(null);
+    if (ws === socket && !finishing) connect(null);
   };
   socket.onmessage = (ev) => {
     if (ws !== socket) return;

@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
 import * as store from "./lib/store.js";
 import { generateKnowledgeBase, engine } from "./lib/ai.js";
-import { startSession, getSession, bindBot, sessionForBot, liveSessions, describeSession } from "./lib/session.js";
+import { startSession, getSession, bindBot, sessionForBot, liveSessions, describeSession, forgetCompletedClientSessions } from "./lib/session.js";
 import { isPracticeRun } from "./lib/call-workflow.js";
 import * as meetstream from "./lib/meetstream.js";
 import { extractDocText } from "./lib/extract.js";
@@ -220,6 +220,7 @@ app.delete("/api/clients/:id", wrap(async (req, res) => {
     return res.status(409).json({ error: "End this client’s active call before deleting the client." });
   }
   await store.deleteClient(req.params.id);
+  forgetCompletedClientSessions(req.params.id);
   websiteJobs.cancel(req.params.id);
   res.json({ ok: true });
 }));

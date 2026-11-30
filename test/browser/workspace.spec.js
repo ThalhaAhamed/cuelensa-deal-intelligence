@@ -110,6 +110,14 @@ test("profile, brief, document, toggle, compact overlay, report, and deletion wo
   const overlayEvent = page.waitForEvent("popup");
   await page.getByRole("link", { name: "Open cue overlay" }).click();
   const overlay = await overlayEvent;
+  let overlaySocket;
+  let overlayConnections = 0;
+  await overlay.routeWebSocket(url => url.pathname === "/ws", socket => {
+    socket.connectToServer();
+    overlaySocket = socket;
+    overlayConnections++;
+  });
+  await overlay.reload();
   await expect(overlay.getByRole("heading", { name: "Browser Test Company", exact: true })).toBeVisible();
   await overlay.setViewportSize({ width: 360, height: 420 });
   expect(dispatch.audio_required).toBe(true);
@@ -119,6 +127,9 @@ test("profile, brief, document, toggle, compact overlay, report, and deletion wo
   });
   expect(webhook.ok()).toBeTruthy();
   const sourceButton = overlay.getByRole("link", { name: "View source", exact: true });
+  await expect(sourceButton).toBeVisible();
+  await overlaySocket.close({ code: 1012, reason: "Fixture connection restart" });
+  await expect.poll(() => overlayConnections).toBe(2);
   await expect(sourceButton).toBeVisible();
   await expect(overlay.locator("#sayText")).toBeHidden();
   await expect(overlay.locator("#sayText")).toHaveText("Live transcript updates are delivered to a webhook.");

@@ -321,4 +321,20 @@ test("meeting modes keep transcription and reports independent of Client Lens", 
   assert.equal((await post(`/api/sessions/${silentSession.id}/end`, {})).status, 409);
   assert.equal(recoveryRequests.length, 2);
   assert.deepEqual(new Set(removed), new Set(bots.map(bot => bot.id)));
+
+  const completedSocket = new Socket(origin.replace("http:", "ws:") + "/ws?session=" + recoverySession.id);
+  const socketClosed = once(completedSocket, "close");
+  t.after(() => completedSocket.terminate());
+  await once(completedSocket, "open");
+  const deleted = await fetch(origin + `/api/clients/${client.id}`, { method: "DELETE" });
+  assert.equal(deleted.status, 200);
+  assert.equal((await fetch(origin + `/api/meetings/${recoverySession.id}`)).status, 404);
+  assert.equal((await fetch(origin + `/api/sessions/${recoverySession.id}/brief`)).status, 404);
+  assert.equal((await post(finish, {})).status, 404);
+  await socketClosed;
+  const afterDeletion = new Socket(origin.replace("http:", "ws:") + "/ws?session=" + recoverySession.id);
+  const messages = [];
+  afterDeletion.on("message", message => messages.push(message));
+  assert.equal((await once(afterDeletion, "close"))[0], 4404);
+  assert.equal(messages.length, 0);
 });
