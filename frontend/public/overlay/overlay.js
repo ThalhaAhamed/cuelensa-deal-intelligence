@@ -108,7 +108,8 @@ function showSuggestion(s, fresh) {
   $("#sayTitle").textContent = s.title;
   const sourced = Boolean(s.sources?.length);
   $("#sayText").hidden = sourced;
-  $("#sayText").textContent = sourced ? "" : s.text;
+  // The extension relays the answer to the capture-protected Windows window.
+  $("#sayText").textContent = s.text;
   $("#sourceBtn").hidden = !sourced;
   $("#sourceBtn").dataset.sources = JSON.stringify((s.sources || []).slice(0, 4).map(({ name, quote, point, ownership, url }) =>
     ({ name, quote, point, ownership, url })));

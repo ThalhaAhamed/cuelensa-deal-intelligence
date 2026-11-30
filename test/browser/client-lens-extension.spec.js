@@ -14,7 +14,7 @@ test("Client Lens saves the workspace once and sends only the matching Meet cue 
     if (req.url !== "/overlay/?meet=abc-defg-hij") return res.end("<title>Fixture workspace</title>");
     res.end(`<section class="stack" data-meet-code="abc-defg-hij" data-session-id="mtg_deadbeef">
       <div id="status">Bot listening</div><div id="say"><h2 id="sayTitle">Product scope</h2>
-      <p id="sayText">Fixture</p><a id="sourceBtn" href="/?session=mtg_deadbeef&amp;cue=sug_abcdef"
+      <p id="sayText" hidden>Example answer</p><a id="sourceBtn" href="/?session=mtg_deadbeef&amp;cue=sug_abcdef"
       data-sources='[{"name":"Product docs","url":"${docsUrl}","quote":"Example verified excerpt"}]'>View source</a></div>
       </section>`);
   });
@@ -69,7 +69,8 @@ test("Client Lens saves the workspace once and sends only the matching Meet cue 
     const feed = context.pages().find(page => page.url() === base + "/overlay/?meet=abc-defg-hij");
     expect(feed).toBeTruthy();
     const lastCue = () => worker.evaluate(() => self.testNative.updates.at(-1));
-    await expect.poll(lastCue).toMatchObject({ title: "Product scope", sources: [{ url: docsUrl }] });
+    await expect.poll(lastCue).toMatchObject({ title: "Product scope", text: "Example answer", sources: [{ url: docsUrl }] });
+    await expect(meet.getByText("Example answer")).toHaveCount(0);
     await expect(meet.getByText("Product scope")).toHaveCount(0);
 
     await context.route(docsUrl, route => route.fulfill({ body: "Fixture product documentation" }));

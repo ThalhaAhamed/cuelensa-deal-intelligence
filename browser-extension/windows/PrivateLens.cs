@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -80,7 +81,7 @@ internal static class PrivateLens
             };
             Action position = () =>
             {
-                int height = Math.Min(230, 43 + lens.Content.PreferredSize.Height);
+                int height = Math.Min(Math.Min(270, area.Height - 24), 43 + lens.Content.PreferredSize.Height);
                 if (lens.UserPositioned)
                 {
                     lens.Height = height;
@@ -95,7 +96,7 @@ internal static class PrivateLens
             lens.DragFinished += positionEvidence;
             position();
             string currentLink = null;
-            Dictionary<string, object> current = null;
+            IList sources = null;
             Action showSources = () =>
             {
                 if (evidence.Visible || String.IsNullOrEmpty(currentLink)) return;
@@ -104,19 +105,17 @@ internal static class PrivateLens
                 try
                 {
                     evidence.ClearContent();
-                    var entries = current == null ? null : current.GetValueOrDefault("sources") as object[];
-                    if (entries != null)
+                    if (sources != null)
                     {
-                        for (int i = 0; i < entries.Length && i < 4; i++)
+                        for (int i = 0; i < sources.Count && i < 4; i++)
                         {
-                            var source = entries[i] as Dictionary<string, object>;
+                            var source = sources[i] as Dictionary<string, object>;
                             if (source == null) continue;
                             int index = i;
                             evidence.AddCitation(Text(source, "ownership", 40), Text(source, "point", 350),
                                 Text(source, "quote", 500), Text(source, "name", 180), () => Reply("open", index));
                         }
                     }
-                    evidence.AddButton(evidence.Content, "Open in Cuelensa  ↗", () => Reply("open", -1), false);
                 }
                 finally { evidence.Content.ResumeLayout(true); }
                 positionEvidence();
@@ -143,20 +142,37 @@ internal static class PrivateLens
                 Reply("ready", new { cueOpacity = lens.Opacity, sourcesOpacity = evidence.Opacity });
                 var reader = new Thread(() => ReadMessages(lens, message =>
                 {
+#if SMOKE_TEST
                     if (Text(message, "action", 32) == "showSources")
                     {
-                        showSources();
-                        Reply("sourcesVisible", evidence.Visible);
+                        view.PerformClick();
+                        Reply("sourceCheck", new {
+                            visible = evidence.Visible,
+                            cards = evidence.Content.Controls.Count,
+                            answer = cue.Visible ? cue.Text : "",
+                            pointer = lens.CheckPointerModes(cue, view)
+                        });
                         return;
                     }
+#endif
                     string link = Text(message, "link", 2048);
                     if (currentLink != link) evidence.Hide();
-                    current = message;
+                    sources = message.GetValueOrDefault("sources") as IList;
                     currentLink = link;
                     string heading = Text(message, "title", 130);
                     title.Text = heading.Length == 0 ? "Waiting for a cue…" : heading;
-                    cue.Text = heading.Length == 0 ? Text(message, "status", 100) :
-                        link.Length > 0 ? "" : Text(message, "text", 280);
+                    string answer = Text(message, "text", 280);
+                    // A cue tab opened before an update may still relay the citation without its answer.
+                    if (answer.Length == 0 && link.Length > 0 && sources != null && sources.Count > 0)
+                    {
+                        var source = sources[0] as Dictionary<string, object>;
+                        if (source != null)
+                        {
+                            answer = Text(source, "point", 280);
+                            if (answer.Length == 0) answer = Text(source, "quote", 280);
+                        }
+                    }
+                    cue.Text = heading.Length == 0 ? Text(message, "status", 100) : answer;
                     cue.Visible = cue.Text.Length > 0;
                     view.Visible = link.Length > 0;
                     position();
@@ -235,8 +251,10 @@ internal static class PrivateLens
         public bool UserPositioned { get; private set; }
         private readonly Panel header;
         private readonly System.Windows.Forms.Timer pointerTimer;
+        private readonly Button pointerMode;
+        private bool clickThrough;
 
-        public Lens(string label, bool passThroughCueBody = false)
+        public Lens(string label, bool hasPointerToggle = false)
         {
             Text = "Cuelensa " + label;
             AccessibleName = label;
@@ -278,8 +296,27 @@ internal static class PrivateLens
             EnableDragging(heading);
             Controls.Add(Content);
             Controls.Add(header);
-            if (passThroughCueBody)
+            if (hasPointerToggle)
             {
+                clickThrough = true;
+                pointerMode = CreateButton("Click-through: On", null, false);
+                pointerMode.Size = new Size(124, 28);
+                pointerMode.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+                pointerMode.Location = new Point(header.ClientSize.Width - 173, 7);
+                pointerMode.Click += (sender, args) =>
+                {
+                    clickThrough = !clickThrough;
+                    pointerMode.Text = clickThrough ? "Click-through: On" : "Click-through: Off";
+                    UpdatePointerTransparency(Cursor.Position);
+                };
+                header.Controls.Add(pointerMode);
+                Shown += (sender, args) =>
+                {
+                    if ((GetWindowLong(Handle, ExtendedStyle) & Layered) != 0) return;
+                    clickThrough = false;
+                    pointerMode.Text = "Click-through: Off";
+                    pointerMode.Enabled = false;
+                };
                 pointerTimer = new System.Windows.Forms.Timer { Interval = 16 };
                 pointerTimer.Tick += (sender, args) => UpdatePointerTransparency(Cursor.Position);
                 VisibleChanged += (sender, args) => pointerTimer.Enabled = Visible;
@@ -337,17 +374,39 @@ internal static class PrivateLens
                 Math.Max(display.Top, Math.Min(Top, display.Bottom - Height)));
         }
 
+        private const int ExtendedStyle = -20;
+        private const int Layered = 0x80000;
+        private const int Transparent = 0x20;
+
+#if SMOKE_TEST
+        public object CheckPointerModes(Control answer, Control source)
+        {
+            if (!pointerMode.Enabled) return null;
+            var body = answer.PointToScreen(new Point(2, 2));
+            var button = source.PointToScreen(new Point(2, 2));
+            Func<Point, bool> passes = point =>
+            {
+                UpdatePointerTransparency(point);
+                return (GetWindowLong(Handle, ExtendedStyle) & Transparent) != 0;
+            };
+            bool on = passes(body);
+            bool sourceOn = passes(button);
+            pointerMode.PerformClick();
+            bool off = passes(body);
+            bool sourceOff = passes(button);
+            pointerMode.PerformClick();
+            return new { on, off, sourceOn, sourceOff, restored = passes(body) };
+        }
+#endif
+
         private void UpdatePointerTransparency(Point screenPoint)
         {
-            const int extendedStyle = -20;
-            const int layered = 0x80000;
-            const int transparent = 0x20;
             if (!IsHandleCreated || !Visible) return;
-            int style = GetWindowLong(Handle, extendedStyle);
-            if ((style & layered) == 0) return;
+            int style = GetWindowLong(Handle, ExtendedStyle);
+            if ((style & Layered) == 0) return;
             // Only the cue's passive body passes clicks to other applications.
             // Keep the header, buttons, and any interaction that owns mouse capture active.
-            bool passThrough = RectangleToScreen(ClientRectangle).Contains(screenPoint) &&
+            bool passThrough = clickThrough && RectangleToScreen(ClientRectangle).Contains(screenPoint) &&
                 !header.RectangleToScreen(header.ClientRectangle).Contains(screenPoint) &&
                 !header.Capture;
             foreach (Control child in header.Controls)
@@ -356,9 +415,9 @@ internal static class PrivateLens
                 if (child is Button && child.Visible &&
                     (child.Capture || child.RectangleToScreen(child.ClientRectangle).Contains(screenPoint)))
                     passThrough = false;
-            int next = passThrough ? style | transparent : style & ~transparent;
+            int next = passThrough ? style | Transparent : style & ~Transparent;
             if (style == next) return;
-            SetWindowLong(Handle, extendedStyle, next);
+            SetWindowLong(Handle, ExtendedStyle, next);
             uint affinity;
             if (!GetWindowDisplayAffinity(Handle, out affinity) || affinity != ExcludeFromCapture)
                 Close();
