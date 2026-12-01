@@ -4,7 +4,9 @@ export const sourceId = (doc) => doc.id || createHash("sha256")
   .update(JSON.stringify([doc.name, doc.added_at, doc.text])).digest("hex").slice(0, 24);
 
 const ignored = new Set("about after before could does from have into just like need over should tell that their them then there these they this those want were what when where which while will with would your".split(" "));
-export const normalizeTechnicalTerms = text => text.replace(/\bweb[\s-]+(hooks?)\b/gi, (_, suffix) => `web${suffix.toLowerCase()}`);
+export const normalizeTechnicalTerms = text => text.replace(/\bweb[\s-]+(hooks?)\b/gi, (_, suffix) => `web${suffix.toLowerCase()}`)
+  .replace(/\bretain(?:s|ed|ing)?\b/gi, "retention") // "how long do you retain…" asks about the retention policy
+  .replace(/\brecordings\b/gi, "recording"); // so it matches "recording" in a source
 // Light stemming so spoken and written forms match, for example "retries" and "retried".
 const stem = (word) => word.length > 4 && /(?:ies|ied)$/.test(word) ? `${word.slice(0, -3)}y`
   : word.length > 5 && word.endsWith("ing") ? word.slice(0, -3)
@@ -12,7 +14,7 @@ const stem = (word) => word.length > 4 && /(?:ies|ied)$/.test(word) ? `${word.sl
   : word.length > 3 && word.endsWith("s") && !word.endsWith("ss") ? word.slice(0, -1) : word;
 const terms = (text) => new Set((text.toLowerCase().match(/[a-z0-9_-]{3,}/g) || [])
   .filter((word) => !ignored.has(word)).map(stem));
-const technical = /\b(api|saml|sso|oauth|soc\s*2|security|authentication|encrypted|encryption|webhooks?|integrat\w*|salesforce|hubspot|compliance|residency|retention|permissions|audit|deployment|latency|rate limits?|pricing|implementation|supported platforms?)\b/i;
+const technical = /\b(api|saml|sso|oauth|soc\s*2|security|authentication|encrypted|encryption|webhooks?|integrat\w*|salesforce|hubspot|compliance|residency|retention|permissions|audit|deployment|latency|rate limits?|pricing|implementation|supported platforms?|offline)\b/i;
 // Meeting transcripts can end a question with a period or leave off punctuation.
 const question = /\?|(?:^|[.!?]\s+)(?:(?:also|so|and|just to clarify)[, ]+)*(?:can|could|would|do|does|is|are|will|how|what|where|which|when|who)\b|\b(can you|do you|does your|how does|whether)\b|\b(?:asking|wondering|checking|know|confirm)\s+if\b/i;
 const leadFollowUp = /^(?:(?:and|also)[, ]+|(?:what|how) about\b)/i;
@@ -30,7 +32,7 @@ const facets = [
 ];
 
 // The rep asking about the client's own setup, such as "Which identity provider do you use?"
-const askingClient = /\b(?:do|did|are|have|will|would)\s+you\s+(?:use|using|have|run|currently|already|plan|need|want)\b|\byour\s+(?:team|company|current|existing|setup|stack|process|side|users|receiver|identity provider|idp)\b|\bwhich\b.*\b(?:you|your)\b/i;
+const askingClient = /\b(?:do|did|are|have|will|would)\s+you\s+(?:use|using|have|run|currently|already|plan|need|want|like)\b|\byour\s+(?:team|company|current|existing|setup|stack|process|side|users|receiver|identity provider|idp)\b|\bwhich\b.*\b(?:you|your)\b/i;
 
 // "Could you send me the setup guide?" asks for a follow-up, not a product answer.
 const request = /\b(?:could|can|would|will)\s+you\s+(?:please\s+)?(?:send|share|email|forward|follow up)\b/i;

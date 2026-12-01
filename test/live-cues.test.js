@@ -5,6 +5,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { latestClientQuestion, findTechnicalSource } from "../backend/lib/technical-sources.js";
 import { analyzeLive } from "../backend/lib/heuristic.js";
+import { CueEngine } from "../backend/lib/cue/engine.js";
 
 // Phrasings below come from a live Google Meet test with a fictional client and fictional product guide.
 const guide = { id: "guide", name: "Example security and integration guide", approved_technical: true, text: [
@@ -37,18 +38,20 @@ test("a short follow-up matches other word forms in the source", () => {
 });
 
 test("a client question credited to the rep still gets a sourced answer", async () => {
-  process.env.MIA_PROVIDER = "offline";
-  const { analyzeLive: analyzeCall } = await import("../backend/lib/ai.js");
-  const live = async (lines) => (await analyzeCall({ c: { name: "Example", documents: [guide] }, kb: {}, transcript: lines,
-    newUtterances: lines, recentSuggestions: [], alreadySeen: new Set() })).suggestions || [];
+  const live = (lines) => {
+    const engine = new CueEngine({ client: { name: "Example", documents: [guide] } });
+    lines.forEach((line, index) => engine.observe({ id: index + 1, ...line }));
+    engine.dispose();
+    return engine.gate.cues;
+  };
   // MeetStream credited this line to the rep because the client spoke right after the rep finished.
   const misattributed = said("OK, great. Next, do web hooks fire within 2 seconds of an event?", "rep");
-  const [cue] = await live([misattributed]);
+  const [cue] = live([misattributed]);
   assert.equal(cue.sources[0].quote, guide.text.split("\n")[1]);
   for (const text of ["Which identity provider do you use for SSO?", "Do you use webhooks today?"]) {
     assert.equal(latestClientQuestion([said(text, "rep")]), null, text);
   }
-  const unanswered = await live([said("Does it support SOC 2 audits?", "rep")]);
+  const unanswered = live([said("Does it support SOC 2 audits?", "rep")]);
   assert.ok(unanswered.every(item => item.title !== "Clarify before answering"));
 });
 
@@ -133,4 +136,19 @@ test("raw-mode interim text answers before the phrase is final, without repeatin
   assert.equal(session.transcript.length, 1);
   assert.equal(cues.length, 1);
   session.status = "ended";
+});
+
+test("live transcription asks for English and drops the language only if MeetStream refuses it", async () => {
+  const meetstream = await import("../backend/lib/meetstream.js");
+  const languages = [];
+  const send = (refuse) => async (config) => {
+    const { language } = config.transcript.provider.meetstream_streaming;
+    languages.push(language);
+    if (refuse && (language || refuse !== "language")) throw Object.assign(new Error("refused"), { status: refuse === "language" ? 400 : refuse });
+    return "bot";
+  };
+  assert.equal(await meetstream.withLiveLanguage("raw", send()), "bot");
+  assert.equal(await meetstream.withLiveLanguage("raw", send("language")), "bot");
+  await assert.rejects(meetstream.withLiveLanguage("raw", send(401)), /refused/);
+  assert.deepEqual(languages, ["en", "en", undefined, "en"]);
 });

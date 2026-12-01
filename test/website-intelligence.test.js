@@ -9,7 +9,8 @@ import { crawlWebsite, WEBSITE_PAGE_LIMIT } from "../backend/lib/website-index.j
 import { clearWebsiteKnowledge, createWebsiteJobs, queueWebsiteCrawl, websiteState } from "../backend/lib/website-jobs.js";
 import { websiteContext } from "../backend/lib/website-context.js";
 import { analyzeLive, buildReport } from "../backend/lib/heuristic.js";
-import { analyzeLive as analyzeCall, generateKnowledgeBase } from "../backend/lib/ai.js";
+import { generateKnowledgeBase } from "../backend/lib/ai.js";
+import { CueEngine } from "../backend/lib/cue/engine.js";
 
 test("website fetch accepts public DNS only and pins the validated socket address", async () => {
   assert.equal(websiteUrl("www.example.com/about?campaign=tracking#intro").href, "https://www.example.com/about");
@@ -185,9 +186,15 @@ test("discovery questions cite the indexed facts they use and preserve general p
   assert.equal(baseline.website_discovery_questions, undefined);
   const subject = { ...client, website_knowledge: { sections: { integrations: [integration] } } };
   const turn = { role: "client", speaker: "Client", text: "What are customers using the MCP server to find out?" };
-  const live = await analyzeCall({ c: subject, transcript: [turn], newUtterances: [turn], recentSuggestions: [], alreadySeen: new Set() });
-  assert.equal(live.suggestions[0].sources[0].url, integration.url);
-  assert.equal(live.suggestions[0].sources[0].quote, integration.text);
-  const noCue = await analyzeCall({ c: subject, transcript: [turn], newUtterances: [{ ...turn, role: "rep" }], recentSuggestions: [], alreadySeen: new Set() });
-  assert.equal(noCue.suggestions.length, 0);
+  const cuesFor = line => {
+    const engine = new CueEngine({ client: subject });
+    engine.observe({ id: 1, ...line });
+    engine.dispose();
+    return engine.gate.cues;
+  };
+  const [live] = cuesFor(turn);
+  assert.equal(live.grounding, "website");
+  assert.equal(live.sources[0].url, integration.url);
+  assert.equal(live.sources[0].quote, integration.text);
+  assert.equal(cuesFor({ ...turn, role: "rep" }).length, 0);
 });

@@ -52,7 +52,7 @@ Prepare with client and product research, get compact cues as the conversation u
 | --- | --- |
 | Prepare | Build a client brief from profile notes and public website research. Review crawl progress, refresh or remove the index, and open the source beside each researched discovery question. |
 | Meeting bot | Let MeetStream record and transcribe the call for a report. Client Lens starts off. |
-| Meeting bot + Client Lens | Start the same bot with live coaching on. The Lens uses the MeetStream transcript for cues and compact **View source** links. |
+| Meeting bot + Client Lens | Start the same bot with [Live Cue](docs/live-cue.md) on: opportunity, risk, buying signal, requirement, competitor and coaching cues from the MeetStream transcript, a call map, and approved answers shown on the cue overlay. |
 | Meeting assistant | Use a wake phrase, usually **Hey MIA**, to ask about the selected client, search connected product docs, or log a follow-up. |
 | Private Client Lens for Google Meet | Open a private Windows cue from Chrome. Click **View source** to open evidence in a separate box. [Install Client Lens](browser-extension/README.md) |
 | Reports | Review transcript-backed observations and explicit commitments with speaker quotes. Compare corrected terms with the raw transcript, track follow-ups, and export Markdown. |

@@ -8,6 +8,7 @@
   <meta name="description" content="Prepare for client calls, get live coaching cues, and review what happened." />
   <link rel="stylesheet" href="theme.css" />
   <link rel="stylesheet" href="app.css" />
+  <link rel="stylesheet" href="cue.css" />
 </head>
 <body>
   <a class="skip-content" href="#content">Skip to main content</a>
@@ -78,6 +79,8 @@
             <label>Provider<select name="MIA_PROVIDER"><option value="offline">Local rules</option><option value="auto">Auto-select from configured providers</option><option value="gemini">Google Gemini</option><option value="claude">Anthropic Claude</option></select></label>
             <p class="muted small">Used for prep, Client Lens and reports. Cloud providers receive relevant client context and call text.</p>
             <label>Gemini API key<input name="GEMINI_API_KEY" type="password" autocomplete="off" /></label>
+            <label>Gemini live cue speed<select name="MIA_GEMINI_LIVE_MODEL" aria-describedby="liveModelHelp"><option value="gemini-flash-lite-latest">Fast (Flash-Lite)</option><option value="gemini-flash-latest">Standard (Flash)</option></select></label>
+            <p class="muted small" id="liveModelHelp">For Client Lens with Gemini. Standard takes longer, and slow answers are skipped. Applies to your next call.</p>
             <label>Anthropic API key<input name="ANTHROPIC_API_KEY" type="password" autocomplete="off" /></label>
           </section>
           <section class="tile form">
@@ -241,14 +244,26 @@
             <div id="transcript" class="transcript"></div>
           </div>
 
-          <div class="tile t-sugs">
+          <div class="tile t-sugs" id="cuePanel">
             <div class="tile-head"><h2>Coaching cues</h2><span class="muted small" id="liveCueCount"></span></div>
+            <p class="cue-engine muted small" id="cueEngine" role="status"></p>
             <button class="btn sm" id="revealTechnicalCues" type="button" aria-controls="technicalCues" aria-expanded="false">Reveal technical cues</button>
             <div id="technicalCues" hidden>
               <p class="muted small">Revealed cues are visible when you share this view.</p>
               <div id="technicalSuggestions" class="suggestions"></div>
             </div>
-            <div id="suggestions" class="suggestions"><p class="empty">General coaching cues appear as the client speaks.</p></div>
+            <div id="suggestions" class="suggestions">
+              <div id="cueNow" aria-live="polite"></div>
+              <div id="cueHidden"></div>
+              <div id="cueNext" class="cue-next" aria-label="Waiting cues"></div>
+              <details id="cueHandled" class="cue-handled" hidden><summary></summary><ul></ul></details>
+            </div>
+          </div>
+
+          <div class="tile t-map">
+            <div class="tile-head"><h2>Call map</h2></div>
+            <div id="speakerPick"></div>
+            <div id="callMap" class="call-map" role="region" aria-label="Call map details" tabindex="0"></div>
           </div>
 
           <div class="tile t-talk"><div class="tile-head"><h2>Talk ratio</h2></div><div id="liveTalkRatio"></div><p class="muted small">Share of transcript words</p></div>

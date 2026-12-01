@@ -33,6 +33,29 @@ h1, h2 { font-family: var(--display); margin: 0; }
 .say h2 { font-size: 15px; font-weight: 750; }
 .say p { margin: 0; font-size: 13.5px; color: var(--ink); }
 .say p:not([hidden]) { margin-top: 4px; }
+.say-head { display: flex; justify-content: space-between; gap: 8px; }
+#sayAction { font-weight: 650; }
+#sayContext { margin-top: 6px; font-size: 12px; }
+#sayContext summary { cursor: pointer; color: var(--muted); }
+#sayContext p { font-size: 12px; color: var(--ink-2); }
+#next { display: grid; gap: 4px; flex: none; }
+#next:empty { display: none; }
+.next-cue { display: grid; gap: 2px; text-align: start; width: 100%; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--tile); color: var(--ink); cursor: pointer; font: 400 12.5px/1.4 var(--body); }
+.next-cue b, .next-cue span { min-width: 0; overflow-wrap: anywhere; }
+.next-cue b { font-weight: 600; }
+.next-cue span:not(.label) { color: var(--ink-2); }
+.say-source { margin: 7px 0 0; padding: 6px 9px; border-radius: 8px; background: var(--buy-bg); font-size: 12.5px; overflow-wrap: anywhere; }
+.say-source .label, .say-source q { display: block; }
+.engine { font-size: 11px; color: var(--obj); font-weight: 600; }
+.state { display: grid; gap: 5px; }
+#speakerPick label { font-size: 12px; font-weight: 600; color: var(--obj); }
+#speakerPick select { font: 400 12px/1.4 var(--body); max-width: 100%; }
+#speakerPick:empty { display: none; }
+.move { display: flex; gap: 7px; align-items: baseline; font-size: 12.5px; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.chips:empty { display: none; }
+.chip { font-size: 11px; padding: 1px 7px; border-radius: 99px; border: 1px dashed var(--line-strong); color: var(--muted); }
+.chip.concern { border: 1px solid transparent; background: var(--pain-bg); color: var(--pain); font-weight: 600; }
 .say.fresh { animation: pop .18s ease-out; }
 @keyframes pop { from { transform: translateY(3px); opacity: .62; } }
 .say-actions { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
@@ -40,8 +63,8 @@ h1, h2 { font-family: var(--display); margin: 0; }
 .btn { border: 1px solid var(--line); background: var(--tile); border-radius: 10px; padding: 7px 10px; font: 600 12px/1.2 var(--body); cursor: pointer; color: var(--ink); }
 .btn:hover { background: var(--sunk); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-#sourceBtn { background: var(--mint); border-color: var(--mint-line); color: var(--charcoal); }
-#sourceBtn:hover { background: var(--mint-hover); }
+/* Sources are shown on the card. The link stays in the page because the Chrome extension reads it for the Windows Lens. */
+#sourceBtn { display: none; }
 .heard { font-size: 12px; color: var(--muted); }
 .heard q { color: var(--ink-2); }
 .stack:has(.say:not([hidden])) .heard { display: none; }
@@ -64,12 +87,25 @@ h1, h2 { font-family: var(--display); margin: 0; }
       <div class="who"><h1 id="client">Client Lens</h1><span class="label" id="status">Waiting for a Meeting bot call…</span></div>
       <a class="btn" id="finishedReport" href="/" target="_blank" rel="noopener" hidden>Report</a>
     </div>
+    <div class="engine" id="engine" role="status" hidden></div>
   </section>
 
   <section class="tile say" id="say" aria-labelledby="sayTitle" hidden>
+    <div class="say-head"><span class="label" id="sayType"></span><span class="label" id="sayGrounding"></span></div>
     <h2 id="sayTitle" aria-live="polite"></h2>
+    <p id="sayAction" hidden></p>
     <p id="sayText"></p>
+    <div id="saySources"></div>
+    <details id="sayContext"><summary>What happened and why it matters</summary><p id="sayWhat"></p><p id="sayWhy"></p></details>
     <div class="say-actions"><a class="btn" id="sourceBtn" href="/" target="_blank" rel="noopener" hidden>View source</a><button class="btn" id="usedBtn">Used it</button><button class="btn" id="skipBtn">Dismiss</button></div>
+  </section>
+
+  <div id="next" aria-label="Waiting cues"></div>
+
+  <section class="tile state" id="stateTile" hidden>
+    <div id="speakerPick"></div>
+    <div class="move"><span class="label" id="stage"></span><b id="move"></b></div>
+    <div class="chips" id="chips"></div>
   </section>
 
   <section class="tile heard" id="heardTile" hidden><span class="label">Client just said</span><div id="heard"></div><div class="signal" id="signal" aria-label="Latest call signal" hidden></div></section>

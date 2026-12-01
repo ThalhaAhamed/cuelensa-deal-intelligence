@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { docsMcpSettings, setting } from "./settings.js";
+import { withLiveLanguage } from "./meetstream.js";
 
 const BASE = process.env.MEETSTREAM_BASE_URL || "https://api.meetstream.ai/api/v1";
 const KEY = () => setting("MEETSTREAM_API_KEY");
@@ -228,13 +229,9 @@ export async function launchAgentBot({ agentConfigId, meetingLink, params, webho
     callback_url: callbackUrl,
     custom_attributes: { mia_meeting_id: meetingId },
   };
-  const withTranscript = {
-    ...base,
-    live_transcription_required: { webhook_url: webhookUrl },
-    recording_config: { transcript: { provider: { meetstream_streaming: { transcription_mode: "sentence" } } } },
-  };
+  const withTranscript = { ...base, live_transcription_required: { webhook_url: webhookUrl } };
   try {
-    const out = await call("POST", "/bots/create_bot", withTranscript);
+    const out = await withLiveLanguage("sentence", (recording_config) => call("POST", "/bots/create_bot", { ...withTranscript, recording_config }));
     return { botId: out.bot_id || out.id, liveTranscript: true };
   } catch (e) {
     if (e.status !== 400) throw e;

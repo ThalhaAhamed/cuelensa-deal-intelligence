@@ -107,6 +107,20 @@ test("profile, brief, document, toggle, compact overlay, report, and deletion wo
   await expect(lens).not.toBeChecked();
   await lens.check();
   await expect(lens).toBeChecked();
+  // Every live panel stays readable at each layout breakpoint.
+  for (const width of [1440, 1000, 720, 360]) {
+    await page.setViewportSize({ width, height: 800 });
+    const layout = await page.evaluate(() => ({
+      overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      narrowest: Math.min(...[...document.querySelectorAll(".bento-live > .tile")].map(tile => tile.getBoundingClientRect().width)),
+      grid: document.querySelector(".bento-live").clientWidth,
+    }));
+    expect(layout.overflow, `overflow at ${width}px`).toBeLessThanOrEqual(1);
+    expect(layout.narrowest, `narrowest panel at ${width}px`).toBeGreaterThan(Math.min(240, layout.grid * 0.9));
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const liveAxe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  expect(liveAxe.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(node => node.target) }))).toEqual([]);
   const overlayEvent = page.waitForEvent("popup");
   await page.getByRole("link", { name: "Open cue overlay" }).click();
   const overlay = await overlayEvent;
@@ -126,12 +140,14 @@ test("profile, brief, document, toggle, compact overlay, report, and deletion wo
     data: { bot_id: "browser-fixture-bot", speakerName: "Fictional Contact", utterance: "How do we get live transcript updates via web hook? We need a 2 2nd latency target." },
   });
   expect(webhook.ok()).toBeTruthy();
-  const sourceButton = overlay.getByRole("link", { name: "View source", exact: true });
-  await expect(sourceButton).toBeVisible();
+  // The overlay shows the approved answer itself; the hidden link only feeds the Windows Lens.
+  const sourceButton = overlay.locator("#sourceBtn");
+  await expect(overlay.locator("#sayText")).toHaveText("Live transcript updates are delivered to a webhook.");
+  await expect(overlay.locator("#saySources")).toContainText("Fictional integration guide.txt");
+  await expect(overlay.getByRole("link", { name: "View source" })).toHaveCount(0);
   await overlaySocket.close({ code: 1012, reason: "Fixture connection restart" });
   await expect.poll(() => overlayConnections).toBe(2);
-  await expect(sourceButton).toBeVisible();
-  await expect(overlay.locator("#sayText")).toBeHidden();
+  await expect(overlay.locator("#sayText")).toBeVisible();
   await expect(overlay.locator("#sayText")).toHaveText("Live transcript updates are delivered to a webhook.");
   const firstSource = await sourceButton.getAttribute("href");
   const followUp = "How does using an existing session affect delivery of live transcript updates to the webhook?";
@@ -165,9 +181,8 @@ test("profile, brief, document, toggle, compact overlay, report, and deletion wo
   await nav.getByRole("link", { name: "Live call", exact: true }).click();
   await expect(reveal).toHaveAttribute("aria-expanded", "false");
   await expect(workspaceSource).toHaveCount(0);
-  const detailsEvent = overlay.waitForEvent("popup");
-  await sourceButton.click();
-  const details = await detailsEvent;
+  const details = await page.context().newPage();
+  await details.goto(origin + followUpSource);
   await expect(details.getByRole("dialog")).toContainText(followUp);
   await expect(details.getByRole("dialog")).toContainText("Live transcript updates are delivered to a webhook.");
   await expect(sourceButton).toHaveAttribute("href", followUpSource);
@@ -177,7 +192,7 @@ test("profile, brief, document, toggle, compact overlay, report, and deletion wo
   await details.close();
   await sendQuestion("And which payload fields come through?");
   await expect(overlay.locator("#sayText")).toHaveText("Which event should trigger delivery, and what fields does your receiver need?");
-  await expect(sourceButton).toBeHidden();
+  await expect(overlay.locator("#saySources")).toBeEmpty();
   await expect(page.getByText("Clarify before answering", { exact: true })).toHaveCount(0);
   await sendQuestion("We spend three hours every day reconciling the exports.");
   await expect(overlay.locator("#sayTitle")).toHaveText("Quantify the pain");
@@ -213,13 +228,18 @@ test("settings preserve saved secrets and show database and MCP connection feedb
   await page.goto(origin + "/#view-settings");
   await page.getByRole("button", { name: "Test saved connection", exact: true }).click();
   await expect(page.locator("#docsStatus")).toContainText("Save the MCP endpoint");
+  const speed = page.getByLabel("Gemini live cue speed");
+  await expect(speed).toHaveValue("gemini-flash-lite-latest");
+  await speed.selectOption({ label: "Standard (Flash)" });
   await page.getByLabel("SQLite filename", { exact: true }).fill("qa-workspace.sqlite");
   await page.getByLabel("Bearer token", { exact: true }).fill("fictional-browser-fixture");
   await page.getByRole("button", { name: "Save settings", exact: true }).click();
   await expect(page.locator("#settingsStatus")).toContainText("Restart Cuelensa");
   await expect(page.locator("#databaseStatus")).toContainText("qa-workspace.sqlite");
   await expect(page.getByLabel("Bearer token", { exact: true })).toHaveValue("");
+  await expect(speed).toHaveValue("gemini-flash-latest");
   const settings = await (await request.get(origin + "/api/settings")).json();
+  expect(settings.options.MIA_GEMINI_LIVE_MODEL).toBe("gemini-flash-latest");
   expect(settings.configured.MIA_DOCS_MCP_TOKEN).toBeTruthy();
   expect(JSON.stringify(settings)).not.toContain("fictional-browser-fixture");
 });

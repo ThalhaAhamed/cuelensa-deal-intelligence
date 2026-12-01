@@ -31,29 +31,6 @@ export const SIGNAL_TYPES = [
   "risk",
 ];
 
-export const LiveAnalysis = z.object({
-  signals: z.array(
-    z.object({
-      type: z.enum(SIGNAL_TYPES),
-      summary: z.string().describe("Short label, max ~10 words"),
-      quote: z.string().describe("Verbatim words from the transcript that triggered it"),
-      speaker: z.string(),
-      confidence: z.number().describe("0 to 1"),
-    })
-  ),
-  suggestions: z.array(
-    z.object({
-      kind: z.enum(["question", "solution", "rebuttal", "next_step", "caution"]),
-      title: z.string().describe("Max ~8 words, shown as the pop-up headline"),
-      text: z.string().describe("What the rep can say, in one or two sentences"),
-      why: z.string().describe("The signal or KB item this responds to"),
-      priority: z.enum(["high", "medium", "low"]),
-    })
-  ),
-  sentiment: z.enum(["positive", "neutral", "negative", "mixed"]),
-  deal_temperature: z.number().describe("0-100 likelihood the client moves forward, judged so far"),
-});
-
 export const PostCallReport = z.object({
   transcript_quality: z.enum(["good", "fair", "poor"]).describe("good: nearly all clear; fair: meaning clear despite word errors; poor: mostly unintelligible"),
   executive_summary: z.string(),

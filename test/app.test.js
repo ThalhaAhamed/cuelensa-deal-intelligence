@@ -311,7 +311,7 @@ test("meeting modes keep transcription and reports independent of Client Lens", 
   ]);
   assert.equal((await get(`/api/meetings/${recoverySession.id}`)).transcript_source, "meetstream_post_call");
   assert.equal(transcriptPolls, 2);
-  const recoveryRequest = { bot: recoveryBot, method: "POST", body: { provider: { meetstream: {} } }, afterRemoval: true };
+  const recoveryRequest = { bot: recoveryBot, method: "POST", body: { provider: { meetstream: { language: "en" } } }, afterRemoval: true };
   assert.deepEqual(recoveryRequests, [recoveryRequest, recoveryRequest]);
 
   const silentSession = await (await start("meetstream", false)).json();
