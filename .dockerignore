@@ -1,0 +1,13 @@
+*
+!Dockerfile
+!package.json
+!package-lock.json
+!server.js
+!backend/
+!backend/**
+!frontend/
+!frontend/public/
+!frontend/public/**
+!assets/
+!assets/branding/
+!assets/branding/logo-mark.svg

@@ -1,0 +1,40 @@
+# Changelog
+
+## Unreleased
+
+- Add OpenAI and xAI (Grok) as system AI providers for briefs, live cues and reports. With the `auto` provider, a server that already has `OPENAI_API_KEY` or `XAI_API_KEY` set, and no Gemini or Claude key, now sends client context and call text to that vendor. Remove the key to prevent this.
+- Remove the Local rules choice from Settings. Basic analysis still runs without an AI key, and the per-client local-only option is unchanged.
+- Turn Client Lens into a proactive copilot: call memory, typed cues with priority, tracked concerns and missing information, talk coaching, competitor and expansion cues, and a deadline with rule-based fallback for live analysis.
+- Check AI wording for unsupported prices, claims and quotes before showing it.
+- Add a call map, a presenter picker, and open items in reports.
+- Choose Gemini live cue speed in Settings. Live cues now default to Flash-Lite.
+- Show approved answers and waiting cues in full on the browser cue overlay, and put the latest cue on top.
+- Keep a call open with a warning when the transcript goes quiet while the bot is still in the meeting.
+- Block more unsupported product claims, answer retention and offline questions from approved sources, and stop repeated cues.
+- Transcribe meetings as English by default. Set `MIA_TRANSCRIPT_LANGUAGE=auto` to detect the language.
+- Read uploaded HTML in linear time and reject uploads that are not text, so one file cannot stall the server.
+- Escape speech, names and uploads in brief, report and profile prompts, and give those requests and assistant requests a deadline.
+- Stop the offline brief from suggesting product claims, and keep objections open until a report resolves them.
+- Keep deal context and stage away from the meeting assistant.
+- Refuse a second call for a meeting that already has one, and remove bots when the server stops.
+- Load the client list and home page without document text or old transcripts.
+- Improve keyboard and screen reader access in the live view and overlay, add HSTS to the bundled proxy, and document the HTTP API.
+
+- Rename the application to Cuelensa and make the browser workspace the primary setup.
+- Add Prepare, Live Call, Reports, Settings, and a compact, sourced Client Lens overlay.
+- Replace browser audio capture with a Meeting Bot + Client Lens preset that starts live coaching from the bot transcript.
+- Show sourced Client Lens answers as soon as a client asks a technical question, including reported questions, topics named just before the question, follow-ups that use other word forms, and questions MeetStream credits to the rep.
+- Request MeetStream raw transcription and answer technical questions from interim text while the client is still speaking.
+- Remove the duplicate signal counts from Live Call.
+- Add per-client website research, product documentation MCP, hosted authentication, and PostgreSQL storage.
+- Remove the legacy replay and practice workflows from the release tree.
+- Remove Electron and Windows packaging. The cue overlay opens in the browser.
+- Authenticate callbacks before parsing, isolate workspace access, redact provider failures, and delete saved reports with their client.
+- Add browser, accessibility, hosted security, and real PostgreSQL checks to the release workflow.
+
+## 0.1.0
+
+- Client preparation, live coaching, and Markdown reports.
+- Compact browser and desktop overlays.
+- Fictional demonstration, local recording replay, and optional MeetStream and AI practice modes.
+- Source and Docker setup, automated tests, and MIT licensing.

@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Client Lens</title>
+<link rel="icon" href="/cuelensa-mark.svg?v=5" type="image/svg+xml" />
+<link rel="stylesheet" href="/theme.css" />
+<style>
+/* Compact browser cue view using the same design tokens as the workspace. */
+:root { --display: var(--font-display); --body: var(--font-body); }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: transparent; }
+body { font: 13px/1.45 var(--body); color: var(--ink); -webkit-font-smoothing: antialiased; overflow: hidden; }
+.stack { height: 100%; max-width: 420px; margin-inline: auto; padding: 8px; display: flex; flex-direction: column; gap: 5px; overflow-y: auto; }
+.stack::-webkit-scrollbar { width: 6px; } .stack::-webkit-scrollbar-thumb { background: rgba(15, 23, 41, .15); border-radius: 6px; }
+.tile { background: var(--tile); border: 1px solid var(--line); border-radius: 16px; padding: 10px 12px; box-shadow: 0 5px 18px rgb(32 44 41 / .11); flex: none; }
+.label { font: 600 10px/1.3 var(--body); text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
+h1, h2 { font-family: var(--display); margin: 0; }
+
+.head { background: var(--mint-surface); color: var(--ink); border-color: var(--accent-line); }
+.head .label { color: var(--muted); }
+.head-row { display: flex; align-items: center; gap: 8px; }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: #cbd5e1; flex: none; }
+.dot.live { background: var(--accent); }
+.who { min-width: 0; flex: 1; }
+.who h1 { font-size: 14px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.who .label { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-transform: none; letter-spacing: 0; font-weight: 500; font-size: 11px; }
+
+/* say next */
+.say { border-color: var(--accent-line); background: var(--tile); }
+.say.high { border-color: var(--mint-line); background: var(--accent-soft); }
+.say h2 { font-size: 15px; font-weight: 750; }
+.say p { margin: 0; font-size: 13.5px; color: var(--ink); }
+.say p:not([hidden]) { margin-top: 4px; }
+.say-head { display: flex; justify-content: space-between; gap: 8px; }
+#sayAction { font-weight: 650; }
+#sayContext { margin-top: 6px; font-size: 12px; }
+#sayContext summary { cursor: pointer; color: var(--muted); }
+#sayContext p { font-size: 12px; color: var(--ink-2); }
+#next { display: grid; gap: 4px; flex: none; }
+#next:empty { display: none; }
+.next-cue { display: grid; gap: 2px; text-align: start; width: 100%; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--tile); color: var(--ink); cursor: pointer; font: 400 12.5px/1.4 var(--body); }
+.next-cue b, .next-cue span { min-width: 0; overflow-wrap: anywhere; }
+.next-cue b { font-weight: 600; }
+.next-cue span:not(.label) { color: var(--ink-2); }
+.say-source { margin: 7px 0 0; padding: 6px 9px; border-radius: 8px; background: var(--buy-bg); font-size: 12.5px; overflow-wrap: anywhere; }
+.say-source .label, .say-source q { display: block; }
+.engine { font-size: 11px; color: var(--obj); font-weight: 600; }
+.state { display: grid; gap: 5px; }
+#speakerPick label { font-size: 12px; font-weight: 600; color: var(--obj); }
+#speakerPick select { font: 400 12px/1.4 var(--body); max-width: 100%; }
+#speakerPick:empty { display: none; }
+.move { display: flex; gap: 7px; align-items: baseline; font-size: 12.5px; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.chips:empty { display: none; }
+.chip { font-size: 11px; padding: 1px 7px; border-radius: 99px; border: 1px dashed var(--line-strong); color: var(--muted); }
+.chip.concern { border: 1px solid transparent; background: var(--pain-bg); color: var(--pain); font-weight: 600; }
+.say.fresh { animation: pop .18s ease-out; }
+@keyframes pop { from { transform: translateY(3px); opacity: .62; } }
+.say-actions { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+.say-actions a { color: var(--accent); text-decoration: none; }
+.btn { border: 1px solid var(--line); background: var(--tile); border-radius: 10px; padding: 7px 10px; font: 600 12px/1.2 var(--body); cursor: pointer; color: var(--ink); }
+.btn:hover { background: var(--sunk); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Sources are shown on the card. The link stays in the page because the Chrome extension reads it for the Windows Lens. */
+#sourceBtn { display: none; }
+.heard { font-size: 12px; color: var(--muted); }
+.heard q { color: var(--ink-2); }
+.stack:has(.say:not([hidden])) .heard { display: none; }
+
+/* signals */
+.tag { display: inline-block; font: 600 10.5px/1.5 var(--body); padding: 0 7px; border-radius: 99px; white-space: nowrap; }
+.t-pain_point { color: var(--pain); background: var(--pain-bg); } .t-objection { color: var(--obj); background: var(--obj-bg); }
+.t-buying_signal { color: var(--buy); background: var(--buy-bg); } .t-requirement { color: var(--req); background: var(--req-bg); }
+.t-question { color: var(--q); background: var(--q-bg); } .t-risk { color: var(--risk); background: var(--risk-bg); }
+.signal { font-size: 12.5px; display: flex; gap: 6px; align-items: baseline; }
+[hidden] { display: none !important; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<main class="stack">
+  <section class="tile head">
+    <div class="head-row">
+      <span class="dot" id="dot"></span>
+      <div class="who"><h1 id="client">Client Lens</h1><span class="label" id="status">Waiting for a Meeting bot call…</span></div>
+      <a class="btn" id="finishedReport" href="/" target="_blank" rel="noopener" hidden>Report</a>
+    </div>
+    <div class="engine" id="engine" role="status" hidden></div>
+  </section>
+
+  <section class="tile say" id="say" aria-labelledby="sayTitle" hidden>
+    <div class="say-head"><span class="label" id="sayType"></span><span class="label" id="sayGrounding"></span></div>
+    <h2 id="sayTitle" aria-live="polite"></h2>
+    <p id="sayAction" hidden></p>
+    <p id="sayText"></p>
+    <div id="saySources"></div>
+    <details id="sayContext"><summary>What happened and why it matters</summary><p id="sayWhat"></p><p id="sayWhy"></p></details>
+    <div class="say-actions"><a class="btn" id="sourceBtn" href="/" target="_blank" rel="noopener" hidden>View source</a><button class="btn" id="usedBtn">Used it</button><button class="btn" id="skipBtn">Dismiss</button></div>
+  </section>
+
+  <div id="next" aria-label="Waiting cues"></div>
+
+  <section class="tile state" id="stateTile" hidden>
+    <div id="speakerPick"></div>
+    <div class="move"><span class="label" id="stage"></span><b id="move"></b></div>
+    <div class="chips" id="chips"></div>
+  </section>
+
+  <section class="tile heard" id="heardTile" hidden><span class="label">Client just said</span><div id="heard"></div><div class="signal" id="signal" aria-label="Latest call signal" hidden></div></section>
+</main>
+
+<script src="/overlay/overlay.js"></script>
+</body>
+</html>

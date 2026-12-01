@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "name": "Cuelensa Client Lens",
+  "version": "0.1.0",
+  "description": "Open Cuelensa cues privately during a Google Meet on Windows.",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage"
+  ],
+  "optional_permissions": ["nativeMessaging"],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*"
+  ],
+  "action": {
+    "default_popup": "popup.html"
+  },
+  "options_ui": { "page": "settings.html", "open_in_tab": true },
+  "background": {
+    "service_worker": "background.js"
+  }
+}

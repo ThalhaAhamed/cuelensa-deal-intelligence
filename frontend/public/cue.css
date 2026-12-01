@@ -1,0 +1,37 @@
+/* Live Cue card, shared by the workspace and the overlay. */
+.cue { border: 1px solid var(--line); border-inline-start: 4px solid var(--accent); border-radius: 12px; padding: 10px 12px; background: var(--tile); }
+.cue.p-high { background: var(--accent-soft); border-color: var(--accent-line); border-inline-start-color: var(--accent); }
+.cue header { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.cue-type { display: inline-block; font: 650 10.5px/1.6 var(--font-body); padding: 0 7px; border-radius: 99px; white-space: nowrap; background: var(--sunk); color: var(--ink-2); }
+.cue-risk .cue-type { background: var(--risk-bg); color: var(--risk); }
+.cue-opportunity .cue-type { background: var(--q-bg); color: var(--q); }
+.cue-buying_signal .cue-type { background: var(--buy-bg); color: var(--buy); }
+.cue-requirement .cue-type { background: var(--req-bg); color: var(--req); }
+.cue-competitor .cue-type { background: var(--obj-bg); color: var(--obj); }
+.cue-coaching .cue-type { background: var(--pain-bg); color: var(--pain); }
+.cue.cue-risk { border-inline-start-color: var(--risk); }
+.cue.cue-opportunity { border-inline-start-color: var(--q); }
+.cue.cue-buying_signal { border-inline-start-color: var(--buy); }
+.cue.cue-requirement { border-inline-start-color: var(--req); }
+.cue.cue-competitor { border-inline-start-color: var(--obj); }
+.cue.cue-coaching { border-inline-start-color: var(--pain); }
+.cue.s-used, .cue.s-expired, .cue.s-addressed { opacity: .72; }
+.cue-urgent { font: 700 10.5px/1.6 var(--font-body); color: var(--pain); }
+.cue-ground { margin-inline-start: auto; font: 500 10.5px/1.6 var(--font-body); color: var(--muted); }
+.cue h3 { margin: 5px 0 2px; font-size: 14.5px; line-height: 1.3; }
+.cue p { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
+.cue .cue-action { font-weight: 600; }
+.cue .cue-say { margin-top: 6px; font-size: 14px; line-height: 1.4; }
+.cue-say small, .cue-source small { display: block; font: 600 10px/1.5 var(--font-body); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.cue-source { margin: 7px 0 0; padding: 6px 9px; border-radius: 8px; background: var(--sunk); font-size: 12.5px; line-height: 1.4; overflow-wrap: anywhere; }
+.cue-source span { display: block; }
+.cue-source.trust-verified { background: var(--buy-bg); }
+.cue-source.trust-verified small { color: var(--buy); }
+.cue-source a { color: var(--accent); }
+.cue-context { margin-top: 6px; font-size: 12px; }
+.cue-context summary { cursor: pointer; color: var(--muted); }
+.cue-context p { margin-top: 4px; font-size: 12px; color: var(--ink-2); }
+.cue-buttons { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+.cue-row-next { display: flex; align-items: baseline; gap: 7px; width: 100%; padding: 6px 9px; border: 1px solid var(--line); border-radius: 9px; background: var(--tile); color: var(--ink); text-align: start; cursor: pointer; font: 400 12.5px/1.4 var(--font-body); }
+.cue-row-next:hover { background: var(--sunk); }
+.cue-row-next b { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
