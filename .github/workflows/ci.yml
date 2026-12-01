@@ -88,7 +88,7 @@ jobs:
           docker save --output "$RUNNER_TEMP/cuelensa-image.tar" cuelensa:ci
           docker run --rm --mount "type=bind,src=$RUNNER_TEMP/cuelensa-image.tar,dst=/image.tar,readonly" aquasec/trivy:0.76.2 image --input /image.tar --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --timeout 5m
       - run: |
-          docker run --detach --rm --name cuelensa-ci -p 127.0.0.1:4100:4000 cuelensa:ci
+          docker run --detach --rm --name cuelensa-ci -p 127.0.0.1:4100:4000 -e MIA_TRUST_PRIVATE_PEERS=1 cuelensa:ci
           trap 'docker stop cuelensa-ci' EXIT
           ready=false
           for attempt in {1..30}; do

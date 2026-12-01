@@ -8,6 +8,7 @@ services:
         required: false
     environment:
       MIA_LISTEN_HOST: 0.0.0.0
+      MIA_TRUST_PRIVATE_PEERS: "1" # safe only while the port above is published on 127.0.0.1
       MIA_DATA_DIR: /app/data
       PORT: 4000
     volumes:

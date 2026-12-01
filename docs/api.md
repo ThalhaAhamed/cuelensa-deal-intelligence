@@ -35,7 +35,7 @@ Request bodies are JSON. The limit is 256 KB, and 30 MB for document uploads. Er
 | `GET`, `POST`, `DELETE /api/clients/:id/website` | | Read, recrawl or remove website research |
 | `POST /api/clients/:id/documents` | `{ name, text }` or `{ name, data }` (base64 PDF, DOCX or text file) | Updated client |
 | `PATCH /api/clients/:id/technical-sources/:source` | `{ approved }` | Approve or revoke a source |
-| `DELETE /api/clients/:id/documents/:index` | | Remove by position in the document list |
+| `DELETE /api/clients/:id/documents/:documentId` | | Remove the document with that ID |
 | `POST /api/clients/:id/kb` | | Generate the pre-call brief |
 | `PATCH /api/clients/:id/follow-ups/:followUpId` | `{ status: "open" \| "done" }` | Updated follow-up |
 

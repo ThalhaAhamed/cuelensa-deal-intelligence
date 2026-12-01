@@ -591,15 +591,16 @@ $("#removeWebsite").onclick = () => {
 // ---------------- documents
 function renderDocs() {
   const docs = state.client?.documents || [];
-  $("#docList").innerHTML = docs.map((d, i) => `<li><span>📄 ${esc(d.name)} ${d.approved_technical ? '<span class="chip">Approved source</span>' : ""}</span>
+  $("#docList").innerHTML = docs.map((d) => `<li><span>📄 ${esc(d.name)} ${d.approved_technical ? '<span class="chip">Approved source</span>' : ""}</span>
     <div class="doc-actions">${d.id ? `<button type="button" data-source="${esc(d.id)}" aria-label="${d.approved_technical ? "Revoke" : "Approve"} source for ${esc(d.name)}">${d.approved_technical ? "Revoke" : "Approve source"}</button>` : ""}
-    <button data-i="${i}" aria-label="Remove ${esc(d.name)}">✕</button></div></li>`).join("");
-  $$("#docList button[data-i]").forEach((b) => b.addEventListener("click", async () => {
+    <button data-remove="${esc(d.id)}" aria-label="Remove ${esc(d.name)}">✕</button></div></li>`).join("");
+  $$("#docList button[data-remove]").forEach((b) => b.addEventListener("click", async () => {
     const clientId = state.client.id;
+    b.disabled = true;
     try {
-      await api(`/api/clients/${clientId}/documents/${b.dataset.i}`, { method: "DELETE" });
+      await api(`/api/clients/${clientId}/documents/${encodeURIComponent(b.dataset.remove)}`, { method: "DELETE" });
       if (state.client?.id === clientId) await selectClient(clientId);
-    } catch (error) { showError(error); }
+    } catch (error) { b.disabled = false; showError(error); }
   }));
   $$("#docList button[data-source]").forEach((button) => button.onclick = async () => {
     const client = state.client;

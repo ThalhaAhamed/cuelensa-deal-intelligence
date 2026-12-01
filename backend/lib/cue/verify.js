@@ -20,13 +20,27 @@ const NUMBER_WORDS = "one|two|three|four|five|six|seven|eight|nine|ten|twelve|fi
 const FIGURES = new RegExp(`(?:[$€£₹]\\s?\\d[\\d,.]*(?:\\s?(?:k|m|bn|thousand|million)\\b)?|\\b\\d[\\d,.]*\\s?(?:%|percent\\b|x\\b|k\\b|dollars?\\b|usd\\b|eur\\b|euros?\\b|rupees?\\b|inr\\b|lakhs?\\b|crores?\\b|seats?\\b|users?\\b|days?\\b|weeks?\\b|months?\\b|years?\\b|hours?\\b)|\\b\\d+[- ](?:day|week|month|year|hour)\\b|\\b(?:${NUMBER_WORDS})[- ](?:percent|dollars?|days?|weeks?|months?|quarters?)\\b|\\bpayback\\b[^.?!]{0,30})`, "gi");
 const digits = (value) => normalize(value).replace(/(\d)\s+(?=\d)/g, "$1").match(/\d+|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty|thirty|forty|fifty|sixty|ninety|hundred)\b/g) || [];
 
-/** First figure in `text` that appears nowhere in the allowed material. */
+const QUANTITY = new RegExp(`([$€£₹])?\\s?(\\d+|\\b(?:${NUMBER_WORDS})\\b)(?:\\s?(%|percent|dollars?|usd|eur|euros?|rupees?|inr|lakhs?|crores?|seats?|users?|days?|weeks?|months?|quarters?|years?|hours?|minutes?|seconds?|thousand|million|bn|k|m|x)(?!\\p{L}))?`, "giu");
+const SAME_UNIT = { "%": "percent", "$": "usd", dollar: "usd", "€": "eur", euro: "eur", "£": "gbp", "₹": "inr", rupee: "inr",
+  seat: "user", thousand: "k", million: "m" };
+const unitName = (unit = "") => {
+  const one = unit.toLowerCase().replace(/(?<=..)s$/, "");
+  return SAME_UNIT[one] || one;
+};
+const quantities = (value) => [...normalize(value).replace(/(\d)\s+(?=\d)/g, "$1").matchAll(QUANTITY)]
+  .map(([, currency, number, unit]) => ({ number, unit: [unitName(currency), unitName(unit)].filter(Boolean).join(" ") }));
+
+/** First figure in `text` that appears nowhere in the allowed material, or appears there only with another unit. */
 export function unsupportedFigure(text, allowed) {
   const known = new Set(digits(allowed));
+  const stated = quantities(allowed);
   for (const match of String(text || "").matchAll(FIGURES)) {
     const figure = match[0];
     const values = digits(figure);
     if (!values.length || values.some((value) => !known.has(value))) return figure;
+    // 30 months is not 30 days. A number the material states without any unit still counts.
+    if (quantities(figure).some(({ number, unit }) => unit
+      && !stated.some((item) => item.number === number && (!item.unit || item.unit === unit)))) return figure;
   }
   return null;
 }
@@ -36,7 +50,7 @@ const VERB = "(?:is|are|was|has|have|'s|'re|does|do|can|will|works?|worked|suppo
 const OUR_THING = "(?:app|platform|product|system|tool|software|dashboard|board|solution|service|feature|team|interface|onboarding|support|pricing|plan|integration)s?";
 const CLAIMS = [
   new RegExp(`\\b(?:we|we've|we're)(?:\\s+[\\w'-]+){0,2}?\\s+${VERB}\\b`, "i"),
-  new RegExp(`\\b(?:our|the)(?:\\s+[\\w-]+){0,2}?\\s+${OUR_THING}(?:\\s+[\\w-]+){0,1}?\\s+${VERB}\\b`, "i"),
+  new RegExp(`\\b(?:our|the)(?:\\s+[\\w-]+){0,2}?\\s+${OUR_THING}(?:\\s+[\\w'’-]+){0,1}?\\s+${VERB}\\b`, "i"),
   new RegExp(`\\bit(?:'s|\\s+(?:(?:also|fully|natively|automatically|already|can|will|does)\\s+)*(?:is|works?|supports?|integrates?|connects?|syncs?|includes?|offers?|handles?|saves?|reduces?|sends?|tracks?|joins?|captures?|records?|runs?|uses?|process(?:es)?|stores?|creates?|posts?|transcribes?|summari[sz]es?|generates?|delivers?))\\b`, "i"),
   /\b(?:many|most|some|other|our) (?:of our )?(?:customers|clients|teams|companies|fleets|users)\b/i,
   /\byou(?:'ll| will| get| can expect)\s+(?:be\s+)?(?:see|save|get|have|reduce|cut|gain|receive|up and running)\b/i,
@@ -62,9 +76,13 @@ const HEDGE =/\b(?:i'?ll|i will|let me) (?:confirm|verify|check|find out|come ba
 
 // Absolutes change what is being promised, so the source itself has to use them.
 const ABSOLUTES = /\b(?:completely|fully|always|never|guaranteed?|automatically|seamlessly|natively|instantly|unlimited|every|any|100%)(?!\w)/gi;
+// "Does not use SAML" shares its words with "uses SAML", so a claim must also agree on whether it is denied.
+// shortcut: negating words only; an opposite such as "disabled" still needs the presenter's judgement.
+const NEGATION = /\b(?:not|no|never|none|neither|nor|without|cannot|unable|unsupported|(?:do|does|did|is|are|was|were|wo|ca|should|would|could|has|have|had)n['’]?t)\b/i;
 const supported = (sentence, evidence, threshold) => evidence.some((chunk) => {
   const source = `${chunk.name} ${chunk.text}`;
   return chunk.trust === "verified" && containment(sentence, source) >= threshold
+    && NEGATION.test(sentence) === NEGATION.test(chunk.text)
     && (sentence.match(ABSOLUTES) || []).every((word) => source.toLowerCase().includes(word.toLowerCase()));
 });
 const split = (text) => String(text || "").split(/(?<=[.!?;])\s+|\s+[—–]\s+/).filter(Boolean);

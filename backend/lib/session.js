@@ -291,10 +291,18 @@ class Session {
     return this.engine.setStatus(id, status);
   }
 
+  /** Local-only coaching applies from the moment it is saved: live cues, assistant tools and the report. */
+  setLocalOnly(localOnly) {
+    this.client = { ...this.client, local_only: localOnly };
+    this.engine.client = { ...this.engine.client, local_only: localOnly };
+  }
+
   /** Re-read the client so approvals, new research and follow-ups made during the call are used. */
   async refresh() {
     try {
       const fresh = await getClient(this.client.id);
+      // Only ever tightens here: a slow read must not switch cloud coaching back on.
+      if (fresh?.local_only) this.setLocalOnly(true);
       this.meetingsHistory ||= (await listMeetings(this.client.id)).filter((meeting) => meeting.id !== this.id);
       const { c, kb } = this.researchContext(fresh);
       this.engine.refresh({ client: { ...c, documents: fresh?.documents || [], commitments: fresh?.commitments || c.commitments },
@@ -406,6 +414,9 @@ export function startSession(opts) {
   return s;
 }
 export const getSession = (id) => sessions.get(id);
+export function applyLocalOnly(clientId, localOnly) {
+  for (const s of sessions.values()) if (s.client.id === clientId && s.status !== "ended") s.setLocalOnly(localOnly);
+}
 export const hasActiveCall = (address) => [...sessions.values()].some((s) => s.status === "live" && s.meetingAddress === address);
 /** Best effort within a few seconds, for shutdown. */
 export function removeAllBots(timeoutMs = 5000) {

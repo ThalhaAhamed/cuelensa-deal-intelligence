@@ -10,7 +10,7 @@ Run `npm ci` and `npm start` from the project root on Node.js 22.13 or newer. Th
 
 ## Docker
 
-Run `docker compose up --build -d`. The named `clientluma-data` volume holds clients and reports. `docker compose logs -f` shows server output. Stop the service before copying the data directory or volume for a consistent backup. For a remote server, access the dashboard over an SSH port forward.
+Run `docker compose up --build -d`. The named `clientluma-data` volume holds clients and reports. `docker compose logs -f` shows server output. Stop the service before copying the data directory or volume for a consistent backup. For a remote server, access the dashboard over an SSH port forward. The dashboard accepts connections from this computer only. Compose sets `MIA_TRUST_PRIVATE_PEERS=1` because it publishes the port on `127.0.0.1`. With plain `docker run`, publish the port the same way and pass that variable.
 
 For a Meeting bot call, turn on **Client Lens** in the live view to reveal the cue overlay link.
 

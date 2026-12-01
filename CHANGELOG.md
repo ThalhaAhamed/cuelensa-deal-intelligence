@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Apply a client's local-only setting during a live call, including the meeting assistant's tools and the report.
+- Reject cue wording that contradicts its source's negation or changes a figure's unit.
+- Rank source excerpts against the question asked, and keep a follow-up on its earlier subject.
+- Require a local connection address for the local workspace. A container started without Compose needs `MIA_TRUST_PRIVATE_PEERS=1` and a port published on `127.0.0.1`.
+- Keep new facts in full client profiles, and leave the deal stage unchanged in reports built without AI.
+- Remove documents by ID. `DELETE /api/clients/:id/documents/:documentId` replaces the position-based route.
 - Add OpenAI and xAI (Grok) as system AI providers for briefs, live cues and reports. With the `auto` provider, a server that already has `OPENAI_API_KEY` or `XAI_API_KEY` set, and no Gemini or Claude key, now sends client context and call text to that vendor. Remove the key to prevent this.
 - Remove the Local rules choice from Settings. Basic analysis still runs without an AI key, and the per-client local-only option is unchanged.
 - Turn Client Lens into a proactive copilot: call memory, typed cues with priority, tracked concerns and missing information, talk coaching, competitor and expansion cues, and a deadline with rule-based fallback for live analysis.

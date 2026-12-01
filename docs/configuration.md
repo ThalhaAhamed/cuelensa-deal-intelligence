@@ -8,6 +8,7 @@ Cuelensa reads `.env` on startup. Environment values take precedence over values
 | --- | --- | --- |
 | `PORT` | `4000` | Browser app port |
 | `MIA_LISTEN_HOST` | `127.0.0.1` | Workspace bind address. Keep loopback for a local install. |
+| `MIA_TRUST_PRIVATE_PEERS` | Unset | Accept dashboard requests from private addresses, only for a container whose port is published on `127.0.0.1`. Compose sets it |
 | `MIA_CALLBACK_PORT` | Unset | Separate loopback listener for MeetStream callbacks and authenticated assistant tools |
 | `PUBLIC_URL` | Unset locally | Public HTTPS callback origin. The hosted stack uses the workspace origin by default. |
 | `MIA_WEBHOOK_SECRET` | Random per start | Callback and assistant-tool authentication. Set a stable random secret for a managed deployment. |

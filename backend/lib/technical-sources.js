@@ -60,7 +60,8 @@ export function latestClientQuestion(utterances, recent = [], { interim = false 
   const contextual = Boolean(!direct && anchor && at <= 0 &&
     (facet || (!interim && (leadFollowUp.test(spoken) || followUp.test(spoken)))));
   if (!direct && !contextual) return null;
-  return { question: line.text, anchor: contextual ? anchor.text : "", facet };
+  // Rank excerpts against the question itself; the sentence before counts only when the question does not name its topic.
+  return { question: line.text, focus: technical.test(spoken) ? spoken : topic, anchor: contextual ? anchor.text : "", facet };
 }
 
 // Live transcription can credit a client's question to the previous speaker when turns change quickly. A direct
@@ -73,14 +74,18 @@ function repQuestion(utterances, interim) {
   const spoken = normalizeTechnicalTerms(sentences[at]);
   const topic = at > 0 && !interim ? normalizeTechnicalTerms(`${sentences[at - 1]} ${sentences[at]}`) : spoken;
   if (!technical.test(topic) || askingClient.test(spoken) || request.test(spoken)) return null;
-  return { question: line.text, anchor: "", facet: facets.find(item => item.mention.test(spoken)), fromRep: true };
+  return { question: line.text, focus: technical.test(spoken) ? spoken : topic, anchor: "",
+    facet: facets.find(item => item.mention.test(spoken)), fromRep: true };
 }
 
 export function findTechnicalSource(client, utterances, recent = [], target = latestClientQuestion(utterances, recent)) {
   const docs = (client.documents || []).filter((doc) => doc.approved_technical === true);
   if (!docs.length || !target) return null;
-  const query = terms(normalizeTechnicalTerms(target.question));
+  const query = terms(normalizeTechnicalTerms(target.focus ?? target.question));
   const context = terms(normalizeTechnicalTerms(target.anchor));
+  // A follow-up stays on the earlier subject: a shared everyday word such as "updates" is not enough.
+  const subjects = target.anchor
+    ? terms((normalizeTechnicalTerms(target.anchor).match(new RegExp(technical.source, "gi")) || []).join(" ")) : null;
   let best = null;
   let score = 1;
   for (const doc of docs) {
@@ -91,6 +96,7 @@ export function findTechnicalSource(client, utterances, recent = [], target = la
       if (!technical.test(statement) && !target.facet?.evidence.test(statement)) continue;
       if (target.facet && !target.facet.evidence.test(statement)) continue;
       const tokens = [...terms(statement)];
+      if (subjects?.size && !tokens.some(word => subjects.has(word))) continue;
       const direct = tokens.filter(word => query.has(word)).length;
       const nearby = tokens.filter(word => context.has(word)).length;
       if (direct + nearby <= 1 || (target.anchor && !nearby)) continue;

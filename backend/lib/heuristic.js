@@ -196,11 +196,10 @@ export function buildReport({ client, transcript, signals }) {
 
 export function mergeProfile({ client, report }) {
   const p = client.profile || {};
-  const merge = (a = [], b = []) => [...new Set([...a, ...b])].slice(0, 15);
+  const merge = (a = [], b = []) => [...new Set([...a, ...b])].slice(-15); // a full list drops its oldest item
   return {
     summary: report.executive_summary,
-    deal_stage: report.transcript_quality === "poor" ? (p.deal_stage || "discovery")
-      : report.conversion_likelihood > 65 ? "proposal" : report.conversion_likelihood > 40 ? "evaluation" : "discovery",
+    deal_stage: p.deal_stage || "discovery", // word matching cannot show that a deal moved
     known_pain_points: merge(p.known_pain_points, report.pain_points.map((x) => x.title)),
     requirements: merge(p.requirements, report.client_requirements.map((x) => x.requirement)),
     // Silence about an objection does not settle it.

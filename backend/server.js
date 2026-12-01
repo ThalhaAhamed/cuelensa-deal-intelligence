@@ -7,12 +7,13 @@ import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
 import * as store from "./lib/store.js";
 import { generateKnowledgeBase, engine } from "./lib/ai.js";
-import { startSession, getSession, bindBot, sessionForBot, liveSessions, describeSession, forgetCompletedClientSessions, hasActiveCall, removeAllBots } from "./lib/session.js";
+import { startSession, getSession, bindBot, sessionForBot, liveSessions, describeSession, forgetCompletedClientSessions, hasActiveCall, applyLocalOnly, removeAllBots } from "./lib/session.js";
 import { isPracticeRun } from "./lib/call-workflow.js";
 import * as meetstream from "./lib/meetstream.js";
 import { extractDocText } from "./lib/extract.js";
 import * as miaAgent from "./lib/mia-agent.js";
 import * as miaTools from "./lib/mia-tools.js";
+import { trustedPeer } from "./lib/local-access.js";
 import { docsMcpSettings, parseDatabaseUrl, setting, saveSettings, settingsStatus } from "./lib/settings.js";
 import { searchDocs, testDocs } from "./lib/docs-mcp.js";
 import { testPostgres } from "./lib/postgres-store.js";
@@ -74,6 +75,10 @@ const isCallback = (req) => req.method === "POST" && webhookPaths.has(req.url.sp
 // Traffic arriving through a public tunnel (ngrok, cloudflared) may only reach the MeetStream webhooks.
 // The UI and API stay local-only, since they hold client data and use the AI key.
 const LOCAL_HOST = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i;
+// A Host header is whatever the sender writes, so local mode also checks the address on the connection. Compose
+// publishes the port on this computer only, but its requests arrive from the container's private bridge.
+const PRIVATE_PEERS = process.env.MIA_TRUST_PRIVATE_PEERS === "1";
+const nearby = (req) => trustedPeer(req.socket.remoteAddress, { privatePeers: PRIVATE_PEERS });
 app.use((req, res, next) => {
   res.set({
     "Cache-Control": "no-store",
@@ -87,7 +92,7 @@ app.use((req, res, next) => {
     || !LOCAL_HOST.test(req.headers.host || "");
   const origin = APP_ORIGIN?.origin || `http://${req.headers.host}`;
   if (req.headers["sec-fetch-site"] === "cross-site" || (req.headers.origin && req.headers.origin !== origin)) return res.sendStatus(403);
-  if (APP_ORIGIN ? authenticatedProxy(req) : !viaTunnel) return next();
+  if (APP_ORIGIN ? authenticatedProxy(req) : !viaTunnel && nearby(req)) return next();
   res.status(404).send("Not found");
 });
 
@@ -160,10 +165,12 @@ app.get("/api/clients", wrap(async (_req, res) => {
   res.json((await store.listClients()).map(({ website_knowledge, kb, documents = [], ...client }) =>
     ({ ...client, documents: documents.map(({ text, ...doc }) => doc) })));
 }));
+const withDocumentIds = (client) => ({ ...client, documents: (client.documents || []).map((doc) => ({ ...doc, id: sourceId(doc) })) });
+
 app.get("/api/clients/:id", wrap(async (req, res) => {
   const c = await store.getClient(req.params.id);
   if (!c) return res.status(404).json({ error: "not found" });
-  res.json({ ...c, documents: (c.documents || []).map((doc) => ({ ...doc, id: sourceId(doc) })),
+  res.json({ ...withDocumentIds(c),
     meeting_list: (await store.listMeetings(c.id)).map(({ transcript, kb, ...m }) => m) });
 }));
 
@@ -210,6 +217,7 @@ app.post("/api/clients", wrap(async (req, res) => {
     const id = store.newId("cli");
     c = await store.updateClient(id, () => withFields({ id, profile: null, meetings: [], documents: [] }));
   }
+  applyLocalOnly(c.id, c.local_only);
   if (websiteChanged) {
     if (c.website_url) websiteJobs.enqueue(c.id);
     else websiteJobs.cancel(c.id);
@@ -280,7 +288,7 @@ app.post("/api/clients/:id/documents", wrap(async (req, res) => {
     return client;
   });
   if (!latest) return res.sendStatus(404);
-  res.json(latest);
+  res.json(withDocumentIds(latest));
 }));
 
 app.patch("/api/clients/:id/technical-sources/:source", wrap(async (req, res) => {
@@ -296,15 +304,15 @@ app.patch("/api/clients/:id/technical-sources/:source", wrap(async (req, res) =>
   res.json({ id: req.params.source, approved_technical: req.body.approved });
 }));
 
-app.delete("/api/clients/:id/documents/:idx", wrap(async (req, res) => {
+app.delete("/api/clients/:id/documents/:source", wrap(async (req, res) => {
   const c = await store.updateClient(req.params.id, client => {
-    const index = Number(req.params.idx);
-    if (!Number.isInteger(index) || index < 0 || !client?.documents?.[index]) return null;
+    const index = client?.documents?.findIndex(doc => sourceId(doc) === req.params.source) ?? -1;
+    if (index < 0) return null;
     client.documents.splice(index, 1);
     return client;
   });
-  if (!c) return res.status(404).json({ error: "not found" });
-  res.json(c);
+  if (!c) return res.status(404).json({ error: "Document not found." });
+  res.json(withDocumentIds(c));
 }));
 
 app.post("/api/clients/:id/kb", wrap(async (req, res) => {
@@ -566,6 +574,10 @@ app.post("/mia-tools/:name", wrap(async (req, res) => {
   if (s?.status !== "live" || s.source !== "mia" || s.botId !== botId) return res.status(404).json({ error: "No active MIA assistant meeting found for this bot." });
   const args = req.body?.args ?? req.body ?? {};
   const clientId = s.client.id;
+  // Tool results go to the assistant's cloud model, so a client switched to local-only is closed to it.
+  if (s.client.local_only && req.params.name !== "log_commitment") {
+    return res.status(403).json({ error: "This client is set to local-only coaching, so the assistant cannot read it." });
+  }
   if (req.params.name === "search_product_docs") {
     const { url, tool } = docsMcpSettings();
     if (!url || !tool) return res.status(404).json({ error: "Product docs are not configured." });
@@ -607,7 +619,7 @@ const callbackServer = CALLBACK_PORT === null ? null : http.createServer((req, r
 const localSocket = (req) => {
   if (req.url.split("?", 1)[0] !== "/ws") return false;
   if (APP_ORIGIN) return authenticatedProxy(req) && req.headers.origin === APP_ORIGIN.origin;
-  if (!LOCAL_HOST.test(req.headers.host || "")) return false;
+  if (!nearby(req) || !LOCAL_HOST.test(req.headers.host || "")) return false;
   if (req.headers["cf-connecting-ip"] || req.headers["x-forwarded-for"]) return false;
   return !req.headers.origin || req.headers.origin === `http://${req.headers.host}`;
 };
