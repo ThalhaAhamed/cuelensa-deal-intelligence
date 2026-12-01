@@ -3,7 +3,7 @@ import path from "node:path";
 import { z } from "zod";
 
 const file = path.resolve(process.env.MIA_DATA_DIR || "./data", "settings.json");
-const secretFields = ["GEMINI_API_KEY", "ANTHROPIC_API_KEY", "MEETSTREAM_API_KEY", "MIA_DOCS_MCP_TOKEN", "MIA_DATABASE_URL"];
+const secretFields = ["GEMINI_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "XAI_API_KEY", "MEETSTREAM_API_KEY", "MIA_DOCS_MCP_TOKEN", "MIA_DATABASE_URL"];
 const optionalTextFields = ["MIA_DATABASE_NAME", "MIA_DOCS_MCP_URL", "MIA_DOCS_MCP_TOOL", "MIA_DOCS_MCP_QUERY_FIELD"];
 const fields = ["MIA_PROVIDER", "PUBLIC_URL", "MIA_AGENT_LLM_PROVIDER", "MIA_AGENT_LLM_MODEL", "MIA_AGENT_LLM_KEY_SOURCE", "MIA_DATABASE_PROVIDER",
   "MIA_GEMINI_LIVE_MODEL", ...secretFields, ...optionalTextFields];
@@ -43,10 +43,12 @@ export function parseDatabaseUrl(value) {
 const databaseUrl = z.string().trim().max(4096).refine(value => !value || parseDatabaseUrl(value),
   "Enter a PostgreSQL connection URL. Remote connections require verified TLS.");
 const schema = z.strictObject({
-  MIA_PROVIDER: z.enum(["offline", "gemini", "claude", "auto"]).optional(),
+  MIA_PROVIDER: z.enum(["offline", "gemini", "claude", "openai", "xai", "auto"]).optional(),
   GEMINI_API_KEY: z.string().trim().max(4096).optional(),
   MIA_GEMINI_LIVE_MODEL: z.enum(["gemini-flash-lite-latest", "gemini-flash-latest"]).optional(),
   ANTHROPIC_API_KEY: z.string().trim().max(4096).optional(),
+  OPENAI_API_KEY: z.string().trim().max(4096).optional(),
+  XAI_API_KEY: z.string().trim().max(4096).optional(),
   MEETSTREAM_API_KEY: z.string().trim().max(4096).optional(),
   PUBLIC_URL: callbackUrl.optional(),
   MIA_AGENT_LLM_PROVIDER: z.enum(["google", "openai", "anthropic", "xai"]).optional(),
@@ -84,7 +86,8 @@ export const selectedDatabaseProvider = () => databaseProvider.parse(setting("MI
 
 export function settingsStatus() {
   return {
-    ready: Boolean(saved.MIA_PROVIDER || environment("MIA_PROVIDER") || setting("GEMINI_API_KEY") || setting("ANTHROPIC_API_KEY")),
+    ready: Boolean(saved.MIA_PROVIDER || environment("MIA_PROVIDER") ||
+      ["GEMINI_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "XAI_API_KEY"].some(setting)),
     provider: setting("MIA_PROVIDER") || "auto",
     callbackUrl: setting("PUBLIC_URL"),
     options: Object.fromEntries(fields.filter(key => !secretFields.includes(key)).map(key => [key, setting(key)])),

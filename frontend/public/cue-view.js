@@ -65,7 +65,7 @@ export function aiStatus(ai) {
   if (!ai) return { text: "", warn: false };
   if (ai.mode === "off") return { text: "Live Cue off", warn: false };
   if (ai.mode === "local") return { text: "On this device: rules only", warn: false };
-  if (ai.mode === "rules") return { text: "Rules only. Add an AI key in Settings for deeper cues.", warn: false };
+  if (ai.mode === "rules") return { text: "No AI key. Add one in Settings for deeper cues.", warn: false };
   if (ai.mode === "degraded") return { text: `${ai.detail || "AI unavailable"}. Rule cues continue.`, warn: true };
   return { text: ai.last_ms ? `AI watching · last pass ${(ai.last_ms / 1000).toFixed(1)}s` : "AI watching", warn: false };
 }

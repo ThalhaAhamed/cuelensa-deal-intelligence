@@ -83,7 +83,9 @@ prove a sentence is true. The presenter should treat only the quoted excerpt as 
 | --- | --- | --- |
 | `MIA_GEMINI_LIVE_MODEL` | `gemini-flash-lite-latest` | Live model, also **Settings → Gemini live cue speed** (the variable wins). `gemini-flash-latest` was about three times slower in testing |
 | `MIA_LIVE_MODEL` | `claude-opus-5-5` | Live model with Claude (slower; consider a smaller model) |
-| `MIA_CUE_TIMEOUT_MS` | 8000 (Gemini), 15000 (Claude) | Deadline for one model pass |
+| `MIA_OPENAI_LIVE_MODEL` | `gpt-6-luna` | Live model with OpenAI |
+| `MIA_XAI_LIVE_MODEL` | `grok-4.7` | Live model with Grok |
+| `MIA_CUE_TIMEOUT_MS` | 8000 (Gemini), 15000 (others) | Deadline for one model pass |
 | `MIA_CUE_MIN_GAP_MS` | 2500 | Minimum time between model passes |
 | `MIA_STITCH_MS` | 1800 | Fragment joining window. A finished technical question waits 300 ms, a long finished sentence 700 ms |
 

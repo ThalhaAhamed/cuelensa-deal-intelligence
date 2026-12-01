@@ -16,7 +16,7 @@ For a Meeting bot call, turn on **Client Lens** in the live view to reveal the c
 
 ## AI providers
 
-Copy `.env.example` to `.env` and set `GEMINI_API_KEY` or `ANTHROPIC_API_KEY`. Set `MIA_PROVIDER` to select a provider when both are configured. Set the model overrides if your account uses different model identifiers. Restart the server after changing settings. Set `MIA_OFFLINE=1` to use local rules for text analysis.
+Copy `.env.example` to `.env` and set `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or `XAI_API_KEY`. Set `MIA_PROVIDER` to select a provider when more than one is configured. Set the model overrides if your account uses different model identifiers. Restart the server after changing settings.
 
 ## MeetStream integration
 

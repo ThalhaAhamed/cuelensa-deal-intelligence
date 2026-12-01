@@ -24,7 +24,7 @@ const outside = http.createServer(async (request, response) => {
 await new Promise((resolve) => outside.listen(0, "127.0.0.1", resolve));
 const outsideUrl = "http://127.0.0.1:" + outside.address().port;
 const base = { ...process.env };
-for (const key of Object.keys(base)) if (/^(MIA_|GEMINI|GOOGLE_|ANTHROPIC|MEETSTREAM|PUBLIC_URL$)/.test(key)) delete base[key];
+for (const key of Object.keys(base)) if (/^(MIA_|GEMINI|GOOGLE_|ANTHROPIC|OPENAI|XAI|MEETSTREAM|PUBLIC_URL$)/.test(key)) delete base[key];
 Object.assign(process.env, { MIA_DATA_DIR: data, MIA_PROVIDER: "gemini", GEMINI_API_KEY: "test-key", GOOGLE_GEMINI_BASE_URL: outsideUrl,
   MEETSTREAM_API_KEY: "fixture-only", MEETSTREAM_BASE_URL: outsideUrl, MIA_AI_TIMEOUT_MS: "300" });
 const { generateReport } = await import("../backend/lib/ai.js");

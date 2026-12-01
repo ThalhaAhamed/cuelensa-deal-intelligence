@@ -76,12 +76,14 @@
         <form id="settingsForm" class="form settings-form">
           <section class="tile form">
             <h2>System AI provider</h2>
-            <label>Provider<select name="MIA_PROVIDER"><option value="offline">Local rules</option><option value="auto">Auto-select from configured providers</option><option value="gemini">Google Gemini</option><option value="claude">Anthropic Claude</option></select></label>
+            <label>Provider<select name="MIA_PROVIDER"><option value="auto">Auto-select from configured providers</option><option value="gemini">Google Gemini</option><option value="claude">Anthropic Claude</option><option value="openai">OpenAI</option><option value="xai">xAI Grok</option></select></label>
             <p class="muted small">Used for prep, Client Lens and reports. Cloud providers receive relevant client context and call text.</p>
             <label>Gemini API key<input name="GEMINI_API_KEY" type="password" autocomplete="off" /></label>
             <label>Gemini live cue speed<select name="MIA_GEMINI_LIVE_MODEL" aria-describedby="liveModelHelp"><option value="gemini-flash-lite-latest">Fast (Flash-Lite)</option><option value="gemini-flash-latest">Standard (Flash)</option></select></label>
             <p class="muted small" id="liveModelHelp">For Client Lens with Gemini. Standard takes longer, and slow answers are skipped. Applies to your next call.</p>
             <label>Anthropic API key<input name="ANTHROPIC_API_KEY" type="password" autocomplete="off" /></label>
+            <label>OpenAI API key<input name="OPENAI_API_KEY" type="password" autocomplete="off" /></label>
+            <label>xAI (Grok) API key<input name="XAI_API_KEY" type="password" autocomplete="off" /></label>
           </section>
           <section class="tile form">
             <h2>Live meeting connection</h2>

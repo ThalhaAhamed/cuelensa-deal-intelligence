@@ -19,14 +19,14 @@ See the [HTTPS hosting guide](hosting.md) to configure the hosted stack or the [
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `MIA_PROVIDER` | `auto` | Use Gemini, Claude, or local coaching rules |
-| `GEMINI_API_KEY`, `ANTHROPIC_API_KEY` | Unset | Enable the corresponding cloud analysis provider |
+| `MIA_PROVIDER` | `auto` | Use `auto`, `gemini`, `claude`, `openai` or `xai` for cloud analysis. `auto` takes the first configured key in that order |
+| `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `XAI_API_KEY` | Unset | Enable the corresponding cloud analysis provider |
 | `MIA_AGENT_LLM_PROVIDER`, `MIA_AGENT_LLM_MODEL`, `MIA_AGENT_LLM_KEY_SOURCE` | Google, Gemini 2.5 Flash, user key | Control the separate MeetStream meeting assistant |
 | `MIA_DOCS_MCP_URL`, `MIA_DOCS_MCP_TOOL` | Unset | Select a trusted documentation search endpoint and tool |
 | `MIA_DOCS_MCP_QUERY_FIELD` | `query` | Tool field that accepts the search text |
 | `MIA_DOCS_MCP_TOKEN` | Unset | Optional bearer token for documentation search |
 
-Use the cloud provider of your choice or set `MIA_PROVIDER=offline` for local rules. Each provider's model overrides appear in [`.env.example`](../.env.example). See [Integrations](integrations.md) for setup and [Privacy](privacy.md) for provider data boundaries.
+Use the cloud provider of your choice. Without an AI key, basic built-in analysis still runs. Each provider's model overrides appear in [`.env.example`](../.env.example). See [Integrations](integrations.md) for setup and [Privacy](privacy.md) for provider data boundaries.
 
 ## Storage
 

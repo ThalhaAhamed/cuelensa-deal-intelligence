@@ -226,6 +226,9 @@ test("profile, brief, document, toggle, compact overlay, report, and deletion wo
 
 test("settings preserve saved secrets and show database and MCP connection feedback", async ({ page, request }) => {
   await page.goto(origin + "/#view-settings");
+  // This server runs without cloud AI, so that choice is listed for it; a new install never offers it.
+  await expect(page.locator('select[name="MIA_PROVIDER"] option')).toHaveText(
+    ["Auto-select from configured providers", "Google Gemini", "Anthropic Claude", "OpenAI", "xAI Grok", "No cloud AI"]);
   await page.getByRole("button", { name: "Test saved connection", exact: true }).click();
   await expect(page.locator("#docsStatus")).toContainText("Save the MCP endpoint");
   const speed = page.getByLabel("Gemini live cue speed");

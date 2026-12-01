@@ -80,7 +80,7 @@ test("meeting modes keep transcription and reports independent of Client Lens", 
     MIA_ANALYZE_EVERY: "1", MIA_STITCH_MS: "20", MIA_WEBHOOK_SECRET: "test-secret", MIA_CALLBACK_PORT: "0",
     MEETSTREAM_BASE_URL: "http://127.0.0.1:" + provider.address().port,
   };
-  for (const name of ["MIA_OFFLINE", "MIA_PROVIDER", "MEETSTREAM_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "PUBLIC_URL",
+  for (const name of ["MIA_OFFLINE", "MIA_PROVIDER", "MEETSTREAM_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "OPENAI_API_KEY", "XAI_API_KEY", "PUBLIC_URL",
     "MIA_DATABASE_PROVIDER", "MIA_DATABASE_URL", "MIA_DATABASE_PATH", "MIA_DATABASE_NAME"]) delete env[name];
   const tunnelFile = path.join(workspace, ".tunnel-url");
   const tunnelOrigin = "https://quick-tunnel.example.test";

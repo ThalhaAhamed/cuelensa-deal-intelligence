@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add OpenAI and xAI (Grok) as system AI providers for briefs, live cues and reports. With the `auto` provider, a server that already has `OPENAI_API_KEY` or `XAI_API_KEY` set, and no Gemini or Claude key, now sends client context and call text to that vendor. Remove the key to prevent this.
+- Remove the Local rules choice from Settings. Basic analysis still runs without an AI key, and the per-client local-only option is unchanged.
 - Turn Client Lens into a proactive copilot: call memory, typed cues with priority, tracked concerns and missing information, talk coaching, competitor and expansion cues, and a deadline with rule-based fallback for live analysis.
 - Check AI wording for unsupported prices, claims and quotes before showing it.
 - Add a call map, a presenter picker, and open items in reports.

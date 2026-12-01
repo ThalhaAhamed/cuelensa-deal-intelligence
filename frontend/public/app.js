@@ -243,7 +243,7 @@ function renderWorkspace({ active, recent, followUps, totals }) {
 }
 
 const settingsForm = $("#settingsForm");
-const secretNames = ["GEMINI_API_KEY", "ANTHROPIC_API_KEY", "MEETSTREAM_API_KEY", "MIA_DOCS_MCP_TOKEN", "MIA_DATABASE_URL"];
+const secretNames = ["GEMINI_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "XAI_API_KEY", "MEETSTREAM_API_KEY", "MIA_DOCS_MCP_TOKEN", "MIA_DATABASE_URL"];
 const settingsDefaults = { MIA_AGENT_LLM_PROVIDER: "google", MIA_AGENT_LLM_MODEL: "gemini-2.5-flash",
   MIA_AGENT_LLM_KEY_SOURCE: "user", MIA_DATABASE_PROVIDER: "sqlite", MIA_GEMINI_LIVE_MODEL: "gemini-flash-lite-latest" };
 for (const key of secretNames) {
@@ -274,7 +274,10 @@ function renderSettings(settings) {
   const nextName = settings.options.MIA_DATABASE_PROVIDER === "postgresql" ? "PostgreSQL" : next || "Host-configured SQLite file";
   $("#databaseStatus").textContent = settings.databaseRestartRequired
     ? `Active: ${activeName} · After restart: ${nextName}` : `Active database: ${activeName}`;
-  settingsForm.elements.MIA_PROVIDER.value = settings.ready ? settings.provider : "offline";
+  const provider = settingsForm.elements.MIA_PROVIDER;
+  // An install that already runs without cloud AI keeps that choice, so saving never starts sending client data out.
+  if (settings.provider === "offline" && !provider.querySelector('[value="offline"]')) provider.add(new Option("No cloud AI", "offline"));
+  provider.value = settings.provider;
   // The server environment may name another model; show it rather than a blank choice.
   const speed = settingsForm.elements.MIA_GEMINI_LIVE_MODEL;
   const model = settings.options.MIA_GEMINI_LIVE_MODEL;
@@ -334,7 +337,7 @@ settingsForm.onsubmit = async (event) => {
   $("#settingsStatus").textContent = "Saving…";
   try {
     const body = Object.fromEntries(new FormData(settingsForm));
-    const required = { gemini: "GEMINI_API_KEY", claude: "ANTHROPIC_API_KEY" }[body.MIA_PROVIDER];
+    const required = { gemini: "GEMINI_API_KEY", claude: "ANTHROPIC_API_KEY", openai: "OPENAI_API_KEY", xai: "XAI_API_KEY" }[body.MIA_PROVIDER];
     if (required && !body[required]?.trim() && !state.settings?.configured[required]) throw new Error("Enter an API key for the selected engine.");
     await updateSettings(body);
     $("#settingsStatus").textContent = state.settings.databaseRestartRequired ? "Settings saved. Restart Cuelensa to apply the database change." : "Settings saved.";

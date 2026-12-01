@@ -4,7 +4,7 @@
 | --- | --- |
 | Meeting bot and Meeting bot + Client Lens | MeetStream records mixed audio and generates the live transcript. The Lens consumes that transcript. Cuelensa stores completed reports and related client data in the configured database. |
 | Meeting assistant | MeetStream handles the assistant’s audio and model pipeline. The assistant’s workspace tools are scoped to the client on that call. |
-| Optional cloud analysis | The configured Gemini or Claude provider receives the conversation and relevant client context used for analysis. |
+| Optional cloud analysis | The configured provider (Gemini, Claude, OpenAI or xAI) receives the conversation and relevant client context used for analysis. |
 | Website Intelligence | The server fetches public pages and stores excerpts on the selected client’s record. Cuelensa may send relevant excerpts to the selected cloud analysis provider. |
 | Product docs MCP | The configured documentation service receives search queries from the meeting assistant. During Client Lens it also receives generic technical terms (such as `saml sso`) when no approved document answers, never names or transcript text, and nothing for local-only clients. |
 

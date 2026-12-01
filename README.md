@@ -105,7 +105,7 @@ Use **Settings** for workspace connections and `.env` for deployment settings. E
 | --- | --- |
 | `MEETSTREAM_API_KEY` | Send and manage meeting bots |
 | `PUBLIC_URL` | Set the HTTPS origin used by MeetStream callbacks |
-| `MIA_PROVIDER` | Select local rules, Gemini, or Claude for prep, coaching, and reports |
+| `MIA_PROVIDER` | Select Gemini, Claude, OpenAI, or Grok for prep, coaching, and reports |
 | `MIA_DOCS_MCP_URL` | Connect product documentation search |
 | `MIA_DATABASE_PROVIDER` | Select SQLite or PostgreSQL |
 
@@ -145,7 +145,7 @@ GitHub Actions runs the test suite on Linux and Windows, verifies PostgreSQL and
 
 ## FAQ
 
-**Do I need an AI key?** You can prepare with indexed website sources and use local coaching rules without an AI key. Connect Gemini or Claude for AI-assisted analysis.
+**Do I need an AI key?** You can prepare with indexed website sources and get basic built-in analysis without an AI key. Connect Gemini, Claude, OpenAI, or Grok for AI-assisted analysis.
 
 **Where do I set the Lens address?** Save your workspace address once in [Client Lens Settings](browser-extension/README.md). The extension matches the Google Meet room automatically.
 

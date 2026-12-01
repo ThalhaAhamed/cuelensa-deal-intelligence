@@ -53,7 +53,7 @@ test("live cues over the server: speed, memory, handled cues, reconnect and mode
   const env = { ...process.env, PORT: "0", MIA_LISTEN_HOST: "127.0.0.1", MIA_DATA_DIR: path.join(workspace, "data"), MIA_DESKTOP: "1",
     MIA_STITCH_MS: "20", MIA_CUE_TIMEOUT_MS: "700", MIA_CUE_MIN_GAP_MS: "0", MIA_CUE_DEBOUNCE_MS: "10", MIA_CUE_REP_WAIT_MS: "50",
     MIA_WEBHOOK_SECRET: "test-secret", MEETSTREAM_BASE_URL: providerUrl, GOOGLE_GEMINI_BASE_URL: providerUrl };
-  for (const name of ["MIA_OFFLINE", "MIA_PROVIDER", "MEETSTREAM_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "PUBLIC_URL",
+  for (const name of ["MIA_OFFLINE", "MIA_PROVIDER", "MEETSTREAM_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "OPENAI_API_KEY", "XAI_API_KEY", "PUBLIC_URL",
     "MIA_DATABASE_PROVIDER", "MIA_DATABASE_URL", "MIA_DATABASE_PATH", "MIA_DATABASE_NAME", "MIA_DOCS_MCP_URL", "MIA_DOCS_MCP_TOOL", "MIA_TRANSCRIPT_LANGUAGE"]) delete env[name];
   Object.assign(env, { MIA_PROVIDER: "gemini", GEMINI_API_KEY: "test-key", MEETSTREAM_API_KEY: "fixture-only",
     MIA_DOCS_MCP_URL: `${providerUrl}/docs-mcp`, MIA_DOCS_MCP_TOOL: "search_docs" });
@@ -209,7 +209,7 @@ test("a model request that hangs cannot block ending the call", { timeout: 30_00
   const env = { ...process.env, PORT: "0", MIA_LISTEN_HOST: "127.0.0.1", MIA_DATA_DIR: path.join(workspace, "data"), MIA_DESKTOP: "1",
     MIA_STITCH_MS: "20", MIA_CUE_TIMEOUT_MS: "800", MIA_PROVIDER: "gemini", GEMINI_API_KEY: "test-key", MEETSTREAM_API_KEY: "fixture-only",
     MIA_WEBHOOK_SECRET: "test-secret", MEETSTREAM_BASE_URL: providerUrl, GOOGLE_GEMINI_BASE_URL: providerUrl };
-  for (const name of ["MIA_OFFLINE", "GOOGLE_API_KEY", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "PUBLIC_URL", "MIA_GEMINI_MODEL", "MIA_GEMINI_LIVE_MODEL",
+  for (const name of ["MIA_OFFLINE", "GOOGLE_API_KEY", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "OPENAI_API_KEY", "XAI_API_KEY", "PUBLIC_URL", "MIA_GEMINI_MODEL", "MIA_GEMINI_LIVE_MODEL",
     "MIA_DATABASE_PROVIDER", "MIA_DATABASE_URL", "MIA_DATABASE_PATH", "MIA_DATABASE_NAME", "MIA_DOCS_MCP_URL", "MIA_DOCS_MCP_TOOL"]) delete env[name];
   const server = spawn(process.execPath, ["server.js"], { env, stdio: ["ignore", "pipe", "ignore"] });
   t.after(async () => {

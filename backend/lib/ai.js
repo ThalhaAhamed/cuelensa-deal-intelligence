@@ -1,9 +1,11 @@
-// MIA intelligence layer. Uses Gemini or Claude when credentials are available, otherwise the offline engine.
-// MIA_PROVIDER=gemini|claude picks one explicitly; without it, the first provider with a key wins (Gemini, then Claude).
+// MIA intelligence layer. Uses a cloud provider when credentials are available, otherwise the offline engine.
+// MIA_PROVIDER=gemini|claude|openai|xai picks one explicitly; without it, the first provider with a key wins
+// (Gemini, Claude, OpenAI, then xAI).
 import { KnowledgeBase, PostCallReport, ProfileUpdate } from "./schemas.js";
 import * as offline from "./heuristic.js";
 import { createGemini } from "./providers/gemini.js";
 import { createClaude } from "./providers/claude.js";
+import { createOpenAI, createGrok } from "./providers/responses.js";
 import { setting } from "./settings.js";
 import { agreedFollowUps, reportCorrections } from "./report-evidence.js";
 import { websiteContext, websiteQuestions } from "./website-context.js";
@@ -14,10 +16,14 @@ function pickProvider() {
   const mode = setting("MIA_PROVIDER").toLowerCase();
   const gemini = setting("GEMINI_API_KEY");
   const claude = process.env.ANTHROPIC_API_KEY || (!process.env.ANTHROPIC_AUTH_TOKEN && setting("ANTHROPIC_API_KEY"));
-  const config = JSON.stringify([mode, gemini, claude, process.env.ANTHROPIC_AUTH_TOKEN]);
+  const openai = setting("OPENAI_API_KEY");
+  const xai = setting("XAI_API_KEY");
+  const config = JSON.stringify([mode, gemini, claude, openai, xai, process.env.ANTHROPIC_AUTH_TOKEN]);
   if (config !== previousConfig) {
-    provider = mode === "offline" ? null : mode === "claude" ? createClaude(claude) :
-      createGemini(gemini) || (mode !== "gemini" ? createClaude(claude) : null);
+    const create = { gemini: () => createGemini(gemini), claude: () => createClaude(claude),
+      openai: () => createOpenAI(openai), xai: () => createGrok(xai) };
+    provider = mode === "offline" ? null : Object.hasOwn(create, mode) ? create[mode]() :
+      create.gemini() || create.claude() || create.openai() || create.xai();
     previousConfig = config;
   }
   return provider;
@@ -89,14 +95,14 @@ website citations. Distinguish website claims from assumptions and avoid re-aski
 }
 
 // ---------- During call
-const LIVE_TIMEOUT_MS = { gemini: 8000, claude: 15000 };
+const LIVE_TIMEOUT_MS = { gemini: 8000, other: 15000 };
 
 /** The model available for live cues, or null when only rules can run. */
 export function cueModel() {
   const current = pickProvider();
   if (!current) return null;
   const name = current.name("live");
-  return { name, timeoutMs: name.startsWith("claude") ? LIVE_TIMEOUT_MS.claude : LIVE_TIMEOUT_MS.gemini };
+  return { name, timeoutMs: name.startsWith("gemini") ? LIVE_TIMEOUT_MS.gemini : LIVE_TIMEOUT_MS.other };
 }
 
 /** One live analysis pass. Unlike ask(), errors reach the caller so the interface can report them. */

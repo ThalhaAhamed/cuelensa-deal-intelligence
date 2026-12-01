@@ -17,7 +17,7 @@ Everyone in the meeting hears the assistant. Cuelensa does not give it a client�
 
 ## System analysis
 
-Local rules support brief generation, cues, and reports without an AI key. Select Gemini or Claude under **System AI provider** if you want cloud analysis. The selected provider receives the relevant client context and transcript needed for the requested analysis. [Configuration](configuration.md#ai-and-documentation) · [Privacy](privacy.md)
+Without an AI key, basic built-in analysis covers briefs, cues, and reports. Add a Gemini, Claude, OpenAI or xAI (Grok) key under **System AI provider** for cloud analysis. The selected provider receives the relevant client context and transcript needed for the requested analysis. [Configuration](configuration.md#ai-and-documentation) · [Privacy](privacy.md)
 
 ## Product documentation MCP
 
