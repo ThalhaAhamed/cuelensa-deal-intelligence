@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
 import * as store from "./lib/store.js";
 import { generateKnowledgeBase, engine } from "./lib/ai.js";
-import { startSession, getSession, bindBot, sessionForBot, liveSessions, describeSession, forgetCompletedClientSessions } from "./lib/session.js";
+import { startSession, getSession, bindBot, sessionForBot, liveSessions, describeSession, forgetCompletedClientSessions, hasActiveCall, removeAllBots } from "./lib/session.js";
 import { isPracticeRun } from "./lib/call-workflow.js";
 import * as meetstream from "./lib/meetstream.js";
 import { extractDocText } from "./lib/extract.js";
@@ -156,7 +156,9 @@ app.post("/api/mia/sync", async (_req, res) => {
 
 // ---------- Clients & pre-call knowledge base
 app.get("/api/clients", wrap(async (_req, res) => {
-  res.json((await store.listClients()).map(({ website_knowledge, ...client }) => client));
+  // The list only names clients: document text, briefs and website research come with a single client.
+  res.json((await store.listClients()).map(({ website_knowledge, kb, documents = [], ...client }) =>
+    ({ ...client, documents: documents.map(({ text, ...doc }) => doc) })));
 }));
 app.get("/api/clients/:id", wrap(async (req, res) => {
   const c = await store.getClient(req.params.id);
@@ -260,9 +262,12 @@ app.delete("/api/clients/:id/website", wrap(async (req, res) => {
 // Body: { name, text } for plain text, or { name, data } with base64 file bytes (PDF, DOCX, text formats).
 app.post("/api/clients/:id/documents", wrap(async (req, res) => {
   if (!await store.getClient(req.params.id)) return res.status(404).json({ error: "not found" });
-  const { data } = req.body || {};
-  const name = String(req.body?.name || "document").slice(0, 255);
+  const { data, name: label } = req.body || {};
   let { text } = req.body || {};
+  if ([label, text, data].some((value) => value !== undefined && typeof value !== "string")) {
+    return res.status(400).json({ error: "Send the document name and contents as text." });
+  }
+  const name = (label || "document").slice(0, 255);
   if (!text && data) {
     try { text = await extractDocText(name, Buffer.from(data, "base64")); }
     catch (e) { return res.status(400).json({ error: e.message }); }
@@ -320,7 +325,9 @@ app.post("/api/sessions", wrap(async (req, res) => {
   const { clientId, source = "meetstream", repName = "", meetingLink, lensEnabled = true } = req.body || {};
   if (!SOURCES.has(source)) return res.status(400).json({ error: "Choose Meeting bot or Meeting assistant." });
   if (typeof lensEnabled !== "boolean") return res.status(400).json({ error: "Client Lens must be on or off." });
-  if (typeof repName !== "string") return res.status(400).json({ error: "The presenter name must be text." });
+  if (typeof repName !== "string" || repName.length > 200) {
+    return res.status(400).json({ error: "The presenter name must be text of up to 200 characters." });
+  }
   let c = await store.getClient(clientId);
   if (!c) return res.status(404).json({ error: "Client not found." });
   if (source === "mia" && c.local_only) {
@@ -350,8 +357,11 @@ app.post("/api/sessions", wrap(async (req, res) => {
   }
   const meetCode = meetingUrl.origin === "https://meet.google.com"
     ? /^\/([a-z]{3}-[a-z]{4}-[a-z]{3})\/?$/.exec(meetingUrl.pathname)?.[1] : undefined;
+  // Checked with nothing awaited before the call starts, so a double submit cannot send two bots.
+  const meeting = meetingUrl.origin + meetingUrl.pathname.replace(/\/$/, "") + (meetCode ? "" : meetingUrl.search);
+  if (hasActiveCall(meeting)) return res.status(409).json({ error: "A call for this meeting is already running. End it before starting another." });
   const session = startSession({
-    client: c, kb: c.kb, repName, source, meetCode,
+    client: c, kb: c.kb, repName, source, meetCode, meeting,
     lensEnabled: source === "meetstream" && lensEnabled,
   });
   const token = encodeURIComponent(WEBHOOK_SECRET);
@@ -398,10 +408,9 @@ app.get("/api/sessions/:id", (req, res) => {
 app.get("/api/live", (_req, res) => res.json(liveSessions()));
 
 app.get("/api/workspace", wrap(async (_req, res) => {
-  const [profiles, meetings] = await Promise.all([store.listClients(), store.listMeetings()]);
+  const [profiles, newest, total] = await Promise.all([store.listClients(), store.listRecentMeetings(6), store.countMeetings()]);
   const clients = new Map(profiles.map(client => [client.id, client]));
-  const reports = meetings.filter(m => clients.has(m.client_id));
-  const recent = reports.slice(0, 6).map((m) => {
+  const recent = newest.filter((m) => clients.has(m.client_id)).map((m) => {
     const client = clients.get(m.client_id);
     return { id: m.id, clientId: client.id, client: client.company || client.name, source: m.source, started_at: m.started_at };
   });
@@ -410,7 +419,7 @@ app.get("/api/workspace", wrap(async (_req, res) => {
     .map(({ id, text, due, owner, created_at }) => ({ id, text, due, owner, created_at, clientId: client.id, client: client.company || client.name })))
     .sort((a, b) => (b.created_at || "").localeCompare(a.created_at || ""));
   const active = liveSessions({ includePending: true });
-  res.json({ active, recent, followUps: followUps.slice(0, 6), totals: { reports: reports.length, followUps: followUps.length } });
+  res.json({ active, recent, followUps: followUps.slice(0, 6), totals: { reports: total, followUps: followUps.length } });
 }));
 
 // Overlay context for one call.
@@ -629,6 +638,10 @@ server.listen(PORT, LISTEN_HOST, () => {
   const a = miaAgent.agentStatus();
   console.log(`  mia agent: ${a.mode}, llm ${a.llm}${a.agent_config_id ? `, config ${a.agent_config_id}` : " (created on first use)"}`);
 });
+// A stopped server can no longer hear its bots, so take them out of their meetings instead of leaving them recording.
+for (const signal of ["SIGINT", "SIGTERM"]) {
+  process.once(signal, () => { removeAllBots().finally(() => process.exit(0)); });
+}
 callbackServer?.listen(CALLBACK_PORT, "127.0.0.1", () => {
   console.log(`MeetStream callbacks only at http://127.0.0.1:${callbackServer.address().port}`);
 });

@@ -60,6 +60,9 @@ test("PostgreSQL initializes, persists records across restart, and deletes clien
   const persisted = await fetch(route);
   assert.equal(persisted.status, 200);
   assert.ok((await persisted.json()).kb.questions_to_ask.length);
+  const home = await fetch(second.base + "/api/workspace");
+  assert.equal(home.status, 200);
+  assert.equal(typeof (await home.json()).totals.reports, "number");
   assert.equal((await fetch(route, { method: "DELETE" })).status, 200);
   assert.equal((await fetch(route)).status, 404);
 });

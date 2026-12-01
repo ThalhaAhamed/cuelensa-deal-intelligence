@@ -31,13 +31,14 @@ export function isSubstantive(text) {
 }
 
 class Session {
-  constructor({ client, kb, repName, source, meetCode, lensEnabled = true }) {
+  constructor({ client, kb, repName, source, meetCode, meeting, lensEnabled = true }) {
     this.id = newId("mtg");
     this.client = client;
     this.kb = kb;
     this.repName = (repName || "").trim().toLowerCase();
     this.source = source;
     this.meetCode = meetCode;
+    this.meetingAddress = meeting;
     this.repSpeaker = null; // exact speaker label, once the presenter picks it
     this.transcript = [];
     this.liveDeliveries = new Set();
@@ -405,6 +406,12 @@ export function startSession(opts) {
   return s;
 }
 export const getSession = (id) => sessions.get(id);
+export const hasActiveCall = (address) => [...sessions.values()].some((s) => s.status === "live" && s.meetingAddress === address);
+/** Best effort within a few seconds, for shutdown. */
+export function removeAllBots(timeoutMs = 5000) {
+  const removals = [...sessions.values()].filter((s) => s.status !== "ended").map((s) => s.removeBots());
+  return Promise.race([Promise.allSettled(removals), new Promise((resolve) => setTimeout(resolve, timeoutMs).unref())]);
+}
 export function forgetCompletedClientSessions(clientId) {
   for (const [id, session] of sessions) {
     if (session.client.id !== clientId || session.status !== "ended") continue;

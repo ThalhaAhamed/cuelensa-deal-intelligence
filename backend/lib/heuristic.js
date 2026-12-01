@@ -90,13 +90,13 @@ export function buildKnowledgeBase(client) {
     summary: `${client.company || client.name} (${client.industry || "industry unknown"}). ${lines[0] || "No notes provided yet."}`,
     company_context: [...lines.slice(0, 5), ...(client.website_knowledge?.sections.overview || []).slice(0, 2)
       .map(item => `Public website: ${item.text}`)],
-    stakeholders: (client.contacts || []).map((c) => ({ name: c.name, role: c.role || "Unknown", likely_priorities: /cfo|finance/i.test(c.role) ? "ROI, cost control" : /cto|engineer|it/i.test(c.role) ? "Integration, security, reliability" : "Team productivity, outcomes" })),
+    stakeholders: (client.contacts || []).map((c) => ({ name: c.name, role: c.role || "Unknown", likely_priorities: /\b(?:cfo|finance)\b/i.test(c.role) ? "ROI, cost control" : /\b(?:cto|engineer\w*|it)\b/i.test(c.role) ? "Integration, security, reliability" : "Team productivity, outcomes" })),
     pain_points,
     expectations: reqLines.slice(0, 4).length ? reqLines.slice(0, 4) : ["A clear picture of how the solution fits their workflow", "Pricing and timeline indications"],
     likely_objections: [
-      { objection: "Price / budget", response: "Anchor on the cost of the current problem and payback period." },
-      { objection: "Switching cost from current tools", response: "Offer migration support and a phased rollout." },
-      { objection: "Security and compliance", response: "Share SOC 2, DPA and data-residency options proactively." },
+      { objection: "Price / budget", response: "Learn what the current problem costs them before discussing price." },
+      { objection: "Switching cost from current tools", response: "Ask what moving would involve for them: data, training and contract timing." },
+      { objection: "Security and compliance", response: "Ask which controls they require, then confirm only what you can evidence." },
     ],
     questions_to_ask: [
       "What prompted you to look at this now?",
@@ -105,9 +105,9 @@ export function buildKnowledgeBase(client) {
       "What would success look like six months from now?",
     ],
     questions_they_may_ask: [
-      { question: "How long does implementation take?", suggested_answer: "Typically 2-4 weeks, with a dedicated onboarding lead." },
-      { question: "How is pricing structured?", suggested_answer: "Per seat with volume tiers; share a ballpark and offer a tailored proposal." },
-      { question: "Does it integrate with our stack?", suggested_answer: "Native CRM integrations plus an open API; offer a technical session." },
+      { question: "How long does implementation take?", suggested_answer: "Ask for their target date and setup, then confirm a timeline before quoting one." },
+      { question: "How is pricing structured?", suggested_answer: "Confirm users and scope first, then quote approved pricing only." },
+      { question: "Does it integrate with our stack?", suggested_answer: "Ask which systems must connect, and verify support before promising it." },
     ],
     goals_for_call: ["Confirm the top 2 pain points and their cost", "Identify all decision-makers", "Agree a dated next step"],
   };
@@ -203,7 +203,9 @@ export function mergeProfile({ client, report }) {
       : report.conversion_likelihood > 65 ? "proposal" : report.conversion_likelihood > 40 ? "evaluation" : "discovery",
     known_pain_points: merge(p.known_pain_points, report.pain_points.map((x) => x.title)),
     requirements: merge(p.requirements, report.client_requirements.map((x) => x.requirement)),
-    open_objections: merge([], report.objections.filter((o) => o.status !== "resolved").map((o) => o.objection)),
+    // Silence about an objection does not settle it.
+    open_objections: merge((p.open_objections || []).filter((item) => !report.objections.some((o) => o.status === "resolved" && o.objection === item)),
+      report.objections.filter((o) => o.status !== "resolved").map((o) => o.objection)),
     stakeholders: p.stakeholders || (client.contacts || []).map((c) => ({ name: c.name, role: c.role || "", notes: "" })),
     preferences: p.preferences || [],
   };

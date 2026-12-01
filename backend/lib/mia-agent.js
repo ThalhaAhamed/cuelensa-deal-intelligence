@@ -34,6 +34,7 @@ async function call(method, urlPath, body) {
     method,
     headers: { Authorization: `Token ${KEY()}`, "Content-Type": "application/json" },
     body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(15_000),
   });
   const text = await res.text();
   let json;
@@ -247,7 +248,6 @@ export function agentParams({ client, repName }) {
   const p = client.profile || {};
   const lines = [
     kb.summary || client.notes?.slice(0, 400) || "",
-    p.deal_stage ? `Deal stage: ${p.deal_stage}.` : "",
     (kb.goals_for_call || []).length ? `Goals for this call: ${kb.goals_for_call.join("; ")}.` : "",
     (p.open_objections || []).length ? `Open objections: ${p.open_objections.join("; ")}.` : "",
     (client.contacts || []).length ? `Stakeholders: ${client.contacts.map((c) => `${c.name} (${c.role || "?"})`).join(", ")}.` : "",

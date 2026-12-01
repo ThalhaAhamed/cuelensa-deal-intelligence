@@ -5,6 +5,8 @@
 }
 
 {$MIA_PUBLIC_HOST} {
+	header Strict-Transport-Security "max-age=31536000"
+
 	@meetstream path /webhooks/meetstream/transcript /webhooks/meetstream/status /mia-tools/*
 	handle @meetstream {
 		reverse_proxy clientluma:4000 {

@@ -20,7 +20,7 @@ export function createClaude(apiKey) {
         system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
         output_config: { effort, format: betaZodOutputFormat(schema) },
         messages: [{ role: "user", content: prompt }],
-      }, signal ? { signal, maxRetries: 0 } : undefined); // a live request that needs retrying is already too late
+      }, { ...(signal && { signal }), ...(tier === "live" && { maxRetries: 0 }) }); // a live request that needs retrying is already too late
       if (res.stop_reason === "refusal") {
         console.warn("[mia] Claude declined:", res.stop_details?.category);
         return null;

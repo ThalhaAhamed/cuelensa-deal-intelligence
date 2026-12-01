@@ -20,4 +20,10 @@ For a local workspace, set `MIA_CALLBACK_PORT` and point the HTTPS tunnel only a
 
 SQLite starts automatically. In Compose, `/app/data/workspace.sqlite` and other workspace files live in the `clientluma-data` volume. If you configure `MIA_DATABASE_PATH`, put it on a persistent disk. The default SQLite database imports legacy `clients/` and `meetings/` JSON files on first startup. To use PostgreSQL, see the [provider settings](self-hosting.md#storage).
 
-For a consistent backup, stop the app and back up the entire volume, then restart the app. This preserves the database and service settings.
+For a consistent backup, stop the app and back up the entire volume, then restart the app. This preserves the database and service settings. To restore, stop the app, replace the volume contents with the backup, keep the files owned by UID 1000, and start the app. Test a restore before you rely on it. With PostgreSQL, back up the database with your provider's tools as well as the volume.
+
+## Upgrade, roll back and monitor
+
+End active calls first: a call's transcript is held in memory until its report is saved, and stopping the app removes its bots and discards that transcript. Take a backup, then check out the release you want and run the Compose command again. To roll back, check out the previous commit and rebuild. The current database schema is the first version, so rolling back between releases that share it needs no data change.
+
+The container health check only confirms that the port accepts connections. Watch `docker compose logs` for lines containing `failed`, and monitor your HTTPS hostname from outside. Cuelensa does not ship metrics or error tracking.

@@ -13,9 +13,9 @@ export async function getClientContext(clientId) {
   const kb = c.kb || {};
   const last = (c.meetings || []).at(-1);
   return {
-    client: { name: c.name, company: c.company, industry: c.industry, deal: c.deal },
+    // The assistant speaks where the client can hear: deal terms and stage never reach it.
+    client: { name: c.name, company: c.company, industry: c.industry },
     summary: p.summary || kb.summary || null,
-    deal_stage: p.deal_stage || "not yet assessed",
     pain_points: p.known_pain_points?.length ? p.known_pain_points : (kb.pain_points || []).map((x) => `${x.title} (expected, not yet confirmed)`),
     requirements: p.requirements || [],
     open_objections: p.open_objections || [],

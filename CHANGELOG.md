@@ -10,6 +10,13 @@
 - Keep a call open with a warning when the transcript goes quiet while the bot is still in the meeting.
 - Block more unsupported product claims, answer retention and offline questions from approved sources, and stop repeated cues.
 - Transcribe meetings as English by default. Set `MIA_TRANSCRIPT_LANGUAGE=auto` to detect the language.
+- Read uploaded HTML in linear time and reject uploads that are not text, so one file cannot stall the server.
+- Escape speech, names and uploads in brief, report and profile prompts, and give those requests and assistant requests a deadline.
+- Stop the offline brief from suggesting product claims, and keep objections open until a report resolves them.
+- Keep deal context and stage away from the meeting assistant.
+- Refuse a second call for a meeting that already has one, and remove bots when the server stops.
+- Load the client list and home page without document text or old transcripts.
+- Improve keyboard and screen reader access in the live view and overlay, add HSTS to the bundled proxy, and document the HTTP API.
 
 - Rename the application to Cuelensa and make the browser workspace the primary setup.
 - Add Prepare, Live Call, Reports, Settings, and a compact, sourced Client Lens overlay.

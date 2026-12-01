@@ -152,7 +152,7 @@ GitHub Actions runs the test suite on Linux and Windows, verifies PostgreSQL and
 ## Documentation
 
 - [Setup](docs/self-hosting.md) · [HTTPS hosting](docs/hosting.md) · [Configuration](docs/configuration.md) · [Integrations](docs/integrations.md)
-- [Architecture](docs/architecture.md) · [Privacy](docs/privacy.md) · [Troubleshooting](docs/troubleshooting.md)
+- [Architecture](docs/architecture.md) · [HTTP API](docs/api.md) · [Privacy](docs/privacy.md) · [Troubleshooting](docs/troubleshooting.md)
 - [Development](docs/development.md) · [Contributing](CONTRIBUTING.md) · [Agent guide](AGENTS.md) · [Changelog](CHANGELOG.md) · [Security policy](SECURITY.md)
 
 ## Contributing

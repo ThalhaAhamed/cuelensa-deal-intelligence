@@ -646,7 +646,7 @@ function renderProfile() {
   const p = state.client?.profile;
   const html = !p ? `<p class="empty">Client insights appear here after a completed call.</p>` : `
     <div class="profile">
-      <h4>From ${state.client.meetings?.length || 0} past meeting(s) <span class="stage">${esc(p.deal_stage.replace("_", " "))}</span></h4>
+      <h3>From ${state.client.meetings?.length || 0} past meeting(s) <span class="stage">${esc(p.deal_stage.replace("_", " "))}</span></h3>
       <p>${esc(p.summary)}</p>
       ${p.known_pain_points?.length ? `<div class="chips">${p.known_pain_points.map((x) => `<span class="chip">${esc(x)}</span>`).join("")}</div>` : ""}
       ${p.open_objections?.length ? `<p class="small muted" style="margin-top:8px">Open objections: ${p.open_objections.map(esc).join(" · ")}</p>` : ""}
@@ -656,7 +656,7 @@ function renderProfile() {
   const client = state.client;
   const items = client?.commitments || [];
   followUps.hidden = !client;
-  followUps.innerHTML = `<h4>Follow-ups</h4><ul class="workflow-list">${items.map((item) => `<li><div><b>${esc(item.text)}</b><span>${esc(OWNERS[item.owner] || item.owner)}${item.due ? ` · ${esc(item.due)}` : ""}</span></div><button class="btn sm" data-id="${esc(item.id)}" data-status="${item.status === "done" ? "open" : "done"}">${item.status === "done" ? "Reopen" : "Mark done"}</button></li>`).join("") || '<li class="muted">Track a next step from a completed call report.</li>'}</ul>`;
+  followUps.innerHTML = `<h3>Follow-ups</h3><ul class="workflow-list">${items.map((item) => `<li><div><b>${esc(item.text)}</b><span>${esc(OWNERS[item.owner] || item.owner)}${item.due ? ` · ${esc(item.due)}` : ""}</span></div><button class="btn sm" data-id="${esc(item.id)}" data-status="${item.status === "done" ? "open" : "done"}">${item.status === "done" ? "Reopen" : "Mark done"}</button></li>`).join("") || '<li class="muted">Track a next step from a completed call report.</li>'}</ul>`;
   $$("button[data-id]", followUps).forEach((button) => button.onclick = async () => {
     button.disabled = true;
     try {
@@ -710,7 +710,7 @@ function renderKb(kb, engine) {
   $("#kbStake").innerHTML = (kb.stakeholders || []).map((s) => `<div class="person"><div><b>${esc(s.name)}</b><span>${esc([s.role, s.likely_priorities].filter(Boolean).join(" · "))}</span></div></div>`).join("") || `<p class="empty">No stakeholders listed.</p>`;
   $("#kbExpect").innerHTML = kb.expectations.length ? `<span class="label">They expect</span><ul class="plain-list" style="margin-top:6px">${kb.expectations.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
   $("#kbMini").innerHTML = `
-    <h4>Goals</h4><ul>${kb.goals_for_call.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
+    <h3>Goals</h3><ul>${kb.goals_for_call.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
     <details><summary>Questions to ask</summary><ul>${[...sourcedQuestions.map(item => item.question), ...kb.questions_to_ask].map((x) => `<li>${esc(x)}</li>`).join("")}</ul></details>
     <details><summary>Objection handling</summary><ul>${kb.likely_objections.map((o) => `<li><b>${esc(o.objection)}:</b> ${esc(o.response)}</li>`).join("")}</ul></details>`;
 }
@@ -1227,5 +1227,5 @@ loadStatus().catch(showError);
 loadSettings().catch(showError);
 const initialNavigation = navigationRevision;
 loadClients().then(() => {
-  if (navigationRevision === initialNavigation) return restoreLocation();
+  if (navigationRevision === initialNavigation) return Promise.resolve(restoreLocation()).catch(showError);
 }).catch((err) => toast({ kind: "error", title: "Could not load Cuelensa", text: err.message }));

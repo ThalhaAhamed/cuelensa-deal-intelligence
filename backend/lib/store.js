@@ -73,6 +73,9 @@ const upsertClient = db.prepare(saveClientSql);
 const meetings = db.prepare("SELECT record FROM meetings ORDER BY started_at DESC");
 const clientMeetings = db.prepare("SELECT record FROM meetings WHERE client_id = ? ORDER BY started_at DESC");
 const getMeetingRow = db.prepare("SELECT record FROM meetings WHERE id = ?");
+// Reports of removed clients never count.
+const recentMeetings = db.prepare("SELECT m.record FROM meetings m JOIN clients c ON c.id = m.client_id ORDER BY m.started_at DESC LIMIT ?");
+const meetingTotal = db.prepare("SELECT COUNT(*) AS total FROM meetings m JOIN clients c ON c.id = m.client_id");
 const saveMeetingSql = `INSERT INTO meetings VALUES (?, ?, ?, ?)
   ON CONFLICT(id) DO UPDATE SET client_id = excluded.client_id, started_at = excluded.started_at, record = excluded.record`;
 const parse = (row) => row ? JSON.parse(row.record) : null;
@@ -95,6 +98,9 @@ export const listClients = async () => (await clients.all()).map(parse);
 export const getClient = async (id) => typeof id === "string" ? parse(await getClientRow.get(id)) : null;
 export const getMeeting = async (id) => typeof id === "string" ? parse(await getMeetingRow.get(id)) : null;
 export const listMeetings = async (clientId) => (await (clientId ? clientMeetings.all(clientId) : meetings.all())).map(parse);
+
+export const listRecentMeetings = async (limit) => (await recentMeetings.all(limit)).map(parse);
+export const countMeetings = async () => Number((await meetingTotal.get()).total);
 
 const clientWrites = new Map();
 async function withClientWrite(id, write) {

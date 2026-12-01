@@ -13,7 +13,7 @@ When the live transcript is empty at the end of a call, Cuelensa asks MeetStream
 
 Reports analyze the transcript even when live coaching was off. **Agreed follow-ups** lists explicit promises by the presenter or client, with the speaker’s quote and any recognized deadline. Tentative suggestions and requests stay out of that list. When Cuelensa corrects a known term, the report and Markdown export include both the corrected and raw transcript.
 
-Meeting assistant model and key settings control the assistant’s spoken answers. Bring your own model key in MeetStream’s **Integrations** when that model requires one. The system analysis provider is configured independently.
+Everyone in the meeting hears the assistant. Cuelensa does not give it a client’s deal context or deal stage, but it can read other client memory: pain points, objections, stakeholders, follow-ups, past transcripts, notes, and **every uploaded document, including ones you have not approved**. Do not keep anything you would not say to the client in a record you use with the assistant. Meeting assistant model and key settings control the assistant’s spoken answers. Bring your own model key in MeetStream’s **Integrations** when that model requires one. The system analysis provider is configured independently.
 
 ## System analysis
 
