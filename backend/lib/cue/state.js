@@ -79,7 +79,8 @@ export class CallState {
       existing.count++;
       // Raising it again after we responded means it is not settled.
       existing.reraised = existing.status !== "open";
-      Object.assign(existing, { status: "open", quote: clip(line.text, 180), lineId: line.id, repTurnsSince: 0, clientTurnsSince: 0 });
+      Object.assign(existing, { status: "open", quote: clip(line.text, 180), lineId: line.id, repTurnsSince: 0, clientTurnsSince: 0,
+        respondedLine: undefined });
       return existing;
     }
     const fromHistory = this.history.objections.some((text) => CONCERN_TOPIC[category].test(text));
@@ -134,7 +135,8 @@ export class CallState {
     for (const concern of this.concerns.values()) concern.clientTurnsSince++;
     if (facts.accepts && !facts.concerns.length) {
       // Acceptance settles the concern we most recently responded to.
-      const settled = [...this.concerns.values()].filter((item) => item.status === "addressed").sort((a, b) => b.lineId - a.lineId)[0];
+      const settled = [...this.concerns.values()].filter((item) => item.status === "addressed")
+        .sort((a, b) => (b.respondedLine ?? b.lineId) - (a.respondedLine ?? a.lineId))[0];
       if (settled) {
         settled.status = "resolved";
         changes.resolvedConcerns.push(settled.key);

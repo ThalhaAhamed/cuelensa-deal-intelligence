@@ -7,6 +7,8 @@ import { CueGate } from "../backend/lib/cue/gate.js";
 import { buildKnowledge, docsQuery } from "../backend/lib/cue/knowledge.js";
 import { buildPrompt, CueAnalysis } from "../backend/lib/cue/model.js";
 import { SAFE_SAY, verifyCue } from "../backend/lib/cue/verify.js";
+import { findTechnicalSource, normalizeTechnicalTerms } from "../backend/lib/technical-sources.js";
+import { sourceHtml } from "../frontend/public/cue-view.js";
 
 const CLIENT = { id: "cli_t", name: "Dana Cruz", company: "Fictional Freight", offering: "Dispatch automation for fleets.",
   documents: [
@@ -644,6 +646,75 @@ test("retention and offline questions find their approved sentence, and rewordin
   for (const lineId of [18, 19]) gate.submit({ origin: "ai", type: "coaching", topic: `coach:${lineId}`, title: "Clarify the client's question",
     say: lineId === 18 ? "What are you asking about?" : "Let me share how meeting notes work.", priority: "medium", confidence: 0.9, grounding: "ai", lineId });
   assert.equal(gate.cues.length, 1);
+});
+
+test("switching cues off closes the open ones on every view", () => {
+  const c = call();
+  c.client("This is too expensive for our team.");
+  const cue = c.cue("concern:price");
+  c.engine.setEnabled(false);
+  assert.ok(c.events.some((event) => event.type === "cue_update" && event.data.id === cue.id && event.data.status === "expired"));
+});
+
+test("an unrelated later question does not let the model close a concern", async () => {
+  const c = call({ model: { name: "fake", analyze: async (input) => answer({ addressed_cue_ids: input.openCues.map((cue) => cue.id),
+    concern_updates: [{ key: "price", status: "addressed" }] }) } });
+  c.client("This is too expensive for our team.");
+  await c.settle();
+  c.rep("Here is the notifications screen that your office will look at.");
+  c.rep("Can you still hear me okay?");
+  await c.settle();
+  assert.equal(c.cue("concern:price").status, "new");
+  assert.equal(c.engine.intel().concerns[0].status, "open");
+});
+
+test("acceptance resolves the concern answered most recently, not the one raised last", () => {
+  const c = call();
+  c.client("This is too expensive for our team.");
+  c.client("I am worried about the security review.");
+  c.rep("On security, which controls does your reviewer need?");
+  c.rep("And on cost, what are you comparing it against today?");
+  c.client("Okay, that makes sense.");
+  const status = Object.fromEntries(c.engine.intel().concerns.map((item) => [item.key, item.status]));
+  assert.deepEqual(status, { price: "resolved", security: "addressed" });
+});
+
+test("identifying the presenter does not lose the lines waiting for the model", async () => {
+  const batches = [];
+  const c = call({ config: { timeoutMs: 500 }, model: { name: "fake", analyze: (input, signal) => {
+    batches.push(input.newLines.map((line) => line.id));
+    if (batches.length > 1) return Promise.resolve(answer());
+    return new Promise((_, reject) => signal.addEventListener("abort", () => reject(new Error("aborted"))));
+  } } });
+  c.client("Our night shift is growing quickly this year.");
+  await delay(10);
+  c.engine.rebuild(c.engine.lines.map((line) => ({ ...line })));
+  await c.settle();
+  assert.deepEqual(batches, [[1], [1]]);
+});
+
+test("keeping customers is not a data retention question", () => {
+  const client = { documents: [{ id: "d", name: "Security", approved_technical: true, text: "Customer data retention is 30 days for recordings." }] };
+  const ask = (text) => findTechnicalSource(client, [{ role: "client", text }]);
+  assert.equal(ask("We struggle to retain customer staff, can you help with that?"), null);
+  assert.ok(ask("How long do you retain customer data?"));
+  assert.match(normalizeTechnicalTerms("And how long do you retain it?"), /retention/);
+});
+
+test("a client's own problem is not treated as a competitor claim", () => {
+  const spoken = [{ id: 1, role: "client", speaker: "Dana", text: "We can't see driver locations today." }];
+  const check = (what) => verifyCue(draft({ type: "opportunity", quote: "we can't see driver locations", what, say: "" }),
+    { lines: spoken, competitors: ["Routewise"] }).cue;
+  assert.equal(check("They can't see driver locations today").what, "They can't see driver locations today");
+  for (const claim of ["Routewise can't show driver locations", "Other tools can't show driver locations", "Unlike other tools, this stays simple"]) {
+    assert.ok(check(claim).replaced?.includes("what"), claim);
+  }
+});
+
+test("a source link with embedded credentials is not clickable", () => {
+  const html = (url) => sourceHtml({ type: "website", trust: "website", name: "Site", quote: "Hello", url });
+  assert.match(html("https://example.test/page"), /href="https:\/\/example\.test\/page"/);
+  for (const url of ["https://trusted.example@other.example/", "javascript:alert(1)", "not a link"]) assert.doesNotMatch(html(url), /href=/);
 });
 
 test("ordinary talk stays quiet", () => {

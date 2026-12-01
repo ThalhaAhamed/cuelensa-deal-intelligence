@@ -35,9 +35,32 @@ test("a quiet transcript warns while the bot is in the meeting, and ends the cal
   session.addUtterance({ speaker: "Client", text: "Sorry, we are still here." });
   assert.deepEqual(labels, ["mia.quiet", "mia.listening"]);
 
+  // A failed end puts the call back to live, and the quiet watch resumes.
+  const finish = session.finish;
+  session.finish = async () => { session.status = "ending"; clearInterval(session.idleTimer); throw new Error("save failed"); };
+  await assert.rejects(session.end(), /save failed/);
+  session.finish = finish;
+  labels.length = 0;
+  await delay(900);
+  assert.deepEqual(labels, ["mia.quiet"]);
+
   status = "Stopped";
   await delay(1200);
   assert.ok(labels.includes("mia.idle"));
   assert.notEqual(session.status, "live");
   await session.ending;
+
+  // Picking the presenter keeps the client as the client, and reaches a line that is still being stitched.
+  const assistant = startSession({ client: { ...client, name: "Dana Cruz" }, kb: null, repName: "", source: "mia", lensEnabled: false });
+  const hear = (speaker, text) => assistant.addUtterance({ speaker, text });
+  hear("Dana Cruz", "Hello there, thanks for joining today.");
+  hear("Alex", "Great to meet you, let me begin.");
+  assistant.flushHold();
+  hear("Dana Cruz", "Please go ahead whenever you are ready.");
+  hear("Alex", "First I will share the agenda.");
+  assert.ok(assistant.setRepSpeaker("Alex"));
+  assistant.flushHold();
+  await assistant.queue;
+  assert.deepEqual(assistant.transcript.map((line) => line.role), ["client", "rep", "client", "rep"]);
+  assistant.discard();
 });

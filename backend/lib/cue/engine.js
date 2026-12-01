@@ -171,9 +171,11 @@ export class CueEngine {
     this.timer = null;
     if (this.running || !this.pending.length || !this.aiAllowed) return this.running;
     const batch = this.pending.splice(0);
+    this.inFlight = batch;
     this.lastStart = this.now();
     this.running = this.pass(batch).finally(() => {
       this.running = null;
+      this.inFlight = null;
       this.emit("analyzing", false);
       this.publishIntel();
       if (this.pending.length && !this.disposed) this.schedule();
@@ -324,8 +326,9 @@ export class CueEngine {
     const concern = this.state.concerns.get(key);
     if (concern && concern.status !== "open" && concern.respondedLine > since) return true;
     const topic = CONCERN_TOPIC[key];
+    // A question straight after the concern is already recorded by call memory. Later lines must be about it.
     return this.lines.some((line) => line.id > since && line.role === "rep" && line.substantive !== false
-      && (line.text.includes("?") || !topic || topic.test(line.text)));
+      && (!topic || topic.test(line.text)));
   }
 
   /** Did the presenter already say or ask this while the model was working? */
@@ -432,7 +435,7 @@ export class CueEngine {
     this.health.failures = this.health.backoffUntil = 0;
     clearTimeout(this.timer);
     if (!enabled) {
-      for (const cue of this.gate.active()) this.gate.close(cue.id, "expired", "switched_off");
+      for (const cue of this.gate.active()) this.publish(this.gate.close(cue.id, "expired", "switched_off").events);
       this.stopTimers();
     } else {
       this.clock.lastGapAt = this.now();
@@ -444,6 +447,8 @@ export class CueEngine {
 
   /** Rebuild memory after speaker roles change. Cues built on the presenter's words are withdrawn. */
   rebuild(lines) {
+    // Lines the model has not finished with are analysed again under their new roles.
+    const waiting = new Set([...(this.inFlight || []), ...this.pending].map((line) => line.id));
     this.revision++;
     this.controller?.abort();
     clearTimeout(this.timer);
@@ -462,6 +467,9 @@ export class CueEngine {
     this.signals = this.signals.filter((signal) => findQuote(signal.quote, lines, ["client", "unknown"]));
     this.lastIntel = "";
     this.publishIntel();
+    if (!enabled) return;
+    this.pending = this.lines.filter((line) => waiting.has(line.id));
+    this.schedule(); // while the aborted pass is still closing, its own cleanup schedules these
   }
 
   /** Finish outstanding analysis before the report. Bounded by the model deadline. */

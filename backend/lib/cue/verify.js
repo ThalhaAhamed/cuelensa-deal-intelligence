@@ -89,11 +89,15 @@ function unsupportedAdvice(action, evidence) {
   return match && !supported(match[1], evidence, 0.5) ? match[0] : null;
 }
 
-function competitorClaim(text, names, evidence) {
+const COMPARISON = /\b(?:unlike|better than|cheaper than|faster than|only we|advantage (?:over|against))\b/i;
+// "They can't see their drivers" is the client's problem. A shortfall is a comparison only when a rival is in view.
+const SHORTFALL = /\b(?:doesn'?t (?:offer|support|have)|can'?t|lacks?|they (?:don'?t|can'?t|charge|lack))\b/i;
+const RIVAL = /\b(?:competitors?|alternatives?|incumbent|other (?:vendors?|tools?|providers?|suppliers?|options?))\b/i;
+function competitorClaim(text, names, evidence, aboutRival) {
   for (const sentence of split(text)) {
     if (sentence.trim().endsWith("?")) continue;
     const named = names.find((name) => ` ${normalize(sentence)} `.includes(` ${normalize(name)} `));
-    const comparative = /\b(?:unlike|better than|cheaper than|faster than|doesn'?t (?:offer|support|have)|can'?t|lacks?|only we|advantage (?:over|against)|they (?:don'?t|can'?t|charge|lack))\b/i.test(sentence);
+    const comparative = COMPARISON.test(sentence) || (SHORTFALL.test(sentence) && Boolean(named || aboutRival || RIVAL.test(sentence)));
     if (!comparative && !named) continue;
     // Naming a competitor in advice is fine; asserting something about them is not.
     if (!comparative && !/\b(?:is|are|has|have|does|do|offers?|supports?|charges?|costs?|lacks?)\b/i.test(sentence)) continue;
@@ -132,7 +136,7 @@ export function verifyCue(raw, { lines, evidence = [], background = "", competit
   // Figures may come from what was said or from the excerpts this cue cites, never from the model alone.
   const allowed = [lines.slice(-60).map((item) => item.text).join(" "), ...cited.map((chunk) => chunk.text), background].join(" ");
   const said = lines.filter((item) => item.role === "client").map((item) => item.text).join(" ");
-  const unsafe = (text) => unsupportedFigure(text, allowed) || unsupportedClaim(text, cited) || competitorClaim(text, competitors, cited)
+  const unsafe = (text) => unsupportedFigure(text, allowed) || unsupportedClaim(text, cited) || competitorClaim(text, competitors, cited, raw.type === "competitor")
     || unsupportedTerm(text, cited, said);
   const replaced = [];
   let say = clip(raw.say, 240);

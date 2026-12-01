@@ -97,16 +97,23 @@ class Session {
     const wanted = label.trim().toLowerCase();
     if (!this.transcript.some((line) => line.speaker.toLowerCase() === wanted && line.role !== "agent")) return false;
     this.repSpeaker = wanted;
+    if (this.hold) this.relabel(this.hold); // it can be committed before the queued update runs
     this.queue = this.queue.then(() => {
       // Update lines in place: the transcript keeps its identity for anything already holding it.
-      for (const line of this.transcript) {
-        if (line.role === "agent") continue;
-        line.role = line.speaker.toLowerCase() === wanted ? "rep" : line.role === "unknown" || this.source === "mia" ? "unknown" : "client";
-      }
-      this.engine.rebuild(this.transcript);
+      for (const line of this.transcript) this.relabel(line);
+      // Lines still queued behind this one are observed in turn, so replay only what the engine has already seen.
+      const seen = this.engine.lines.at(-1)?.id ?? 0;
+      this.engine.rebuild(this.transcript.filter((line) => line.id <= seen));
       this.emit("roles", { transcript: this.transcript, signals: this.signals, speakers: this.speakerList() });
     }).catch((error) => console.error("Could not update the presenter:", error.message));
     return true;
+  }
+
+  relabel(line) {
+    if (line.role === "agent") return;
+    const role = this.roleOf(this.speakers.get(line.speakerId)?.name ?? line.speaker, line.speaker);
+    // Outside assistant calls, a line whose speaker was unclear stays unclear unless it is the presenter's.
+    line.role = line.role === "unknown" && role === "client" && this.source !== "mia" ? "unknown" : role;
   }
 
   roleOf(speaker, label = speaker) {
@@ -325,6 +332,10 @@ class Session {
       this.status = "live";
       this.engine.setEnabled(this.lensEnabled);
       this.emit("status", "live");
+      // Counting from now keeps a lasting failure from retrying the report more than once per quiet window.
+      clearInterval(this.idleTimer);
+      Object.assign(this, { idleTimer: null, lastSpeechAt: Date.now(), warnedQuiet: false });
+      this.watchIdle();
       throw error;
     });
     return this.ending;
@@ -336,6 +347,7 @@ class Session {
     const endedAt = new Date().toISOString();
     this.emit("status", "ending");
     clearInterval(this.idleTimer);
+    this.idleTimer = null;
     await this.removeBots();
     this.flushHold();
     if (!this.transcript.length && this.captureBotId && !this.noCapturedAudio) {

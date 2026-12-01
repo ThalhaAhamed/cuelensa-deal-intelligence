@@ -15,10 +15,19 @@ export const isPrivate = (cue) => Boolean(cue.technical || cue.sources?.length);
 export const cueType = (cue) => CUE_LABEL[cue.type || cue.kind] || String(cue.type || cue.kind || "cue").replace("_", " ");
 const trustOf = (source) => source.trust || (source.type === "website" ? "website" : "verified"); // older saved cues cited approved documents
 
+/** A web address safe to link: http(s) without a username or password that could disguise the host. */
+function webAddress(value) {
+  try {
+    const url = new URL(value);
+    return /^https?:$/.test(url.protocol) && !url.username && !url.password ? url.href : "";
+  } catch { return ""; }
+}
+
 export function sourceHtml(source) {
   const trust = trustOf(source);
-  const link = source.type === "website" && /^https?:\/\//i.test(source.url || "")
-    ? ` · <a href="${esc(source.url)}" target="_blank" rel="noopener noreferrer">Open page</a>` : "";
+  const address = source.type === "website" ? webAddress(source.url) : "";
+  const link = address
+    ? ` · <a href="${esc(address)}" target="_blank" rel="noopener noreferrer">Open page</a>` : "";
   return `<blockquote class="cue-source trust-${esc(trust)}"><small>${esc(TRUST_LABEL[trust])} · ${esc(source.name)}${link}</small><span>${esc(source.quote)}</span></blockquote>`;
 }
 
