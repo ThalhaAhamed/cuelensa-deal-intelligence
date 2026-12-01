@@ -483,6 +483,24 @@ test("a system to connect is not a competitor, and a short acknowledgement does 
   assert.ok(c.cue("coach:missed-discovery"));
 });
 
+test("an unrelated question does not close a cue the model reports as handled", async () => {
+  let turn = 0;
+  const c = call({ model: { name: "fake", analyze: async (input) => ++turn === 1
+    ? answer({ cues: [draft({ type: "opportunity", topic: "opportunity:reporting", quote: "leadership asks me for numbers every Monday",
+      title: "Reporting need", say: "What goes into that Monday update?", priority: "medium" })] })
+    : answer({ addressed_cue_ids: input.openCues.map((cue) => cue.id) }) } });
+  c.client("My leadership asks me for numbers every Monday.");
+  await c.settle();
+  c.rep("Can you still hear me okay?");
+  c.client("Yes, I can hear you fine now.");
+  await c.settle();
+  assert.equal(c.cue("opportunity:reporting").status, "new");
+  c.rep("So what goes into that Monday update?");
+  c.client("Mostly delivery counts from three spreadsheets.");
+  await c.settle();
+  assert.equal(c.cue("opportunity:reporting").status, "addressed");
+});
+
 test("the model cannot close a concern the presenter talked past", async () => {
   const c = call({ model: { name: "fake", analyze: async (input) => answer({ addressed_cue_ids: input.openCues.map((cue) => cue.id),
     concern_updates: [{ key: "price", status: "resolved" }] }) } });

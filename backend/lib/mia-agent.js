@@ -192,11 +192,16 @@ export function agentStatus() {
 export async function ensureAgent({ toolBaseUrl, secret }) {
   const cfg = buildAgentConfig({ toolBaseUrl, secret });
   const hash = hashOf(cfg);
-  const all = readState();
-  const st = all.assistant || {};
-  const save = (v) => writeState({ ...readState(), assistant: v });
+  // A configuration ID belongs to the account that created it. Only a fingerprint of the key is stored.
+  const account = crypto.createHash("sha256").update(`${BASE}\n${KEY()}`).digest("hex").slice(0, 16);
+  const stored = readState().assistant || {};
+  const st = stored.account && stored.account !== account ? {} : stored;
+  const save = (v) => writeState({ ...readState(), assistant: { ...v, account } });
   try {
-    if (st.agent_config_id && st.hash === hash) return st.agent_config_id;
+    if (st.agent_config_id && st.hash === hash) {
+      if (!st.account) save(st);
+      return st.agent_config_id;
+    }
     if (st.agent_config_id) {
       try {
         await call("PUT", "/mia", { agent_config_id: st.agent_config_id, ...cfg });

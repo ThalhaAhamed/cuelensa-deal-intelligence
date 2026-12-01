@@ -213,10 +213,9 @@ class Session {
     this.checkingIdle = true;
     const state = await botState(this.captureBotId).finally(() => { this.checkingIdle = false; });
     if (this.status !== "live" || this.lastSpeechAt !== quietSince) return;
-    this.statusFailures = state === "unknown" ? (this.statusFailures || 0) + 1 : 0;
     const span = IDLE_END_MS >= 60000 ? `${Math.round(IDLE_END_MS / 60000)} min` : `${Math.round(IDLE_END_MS / 1000)} s`;
-    // One failed status check is not proof the meeting is over.
-    if (state === "active" || (state === "unknown" && this.statusFailures < 3)) {
+    // Only MeetStream saying the bot has gone ends a call; a status check that fails proves nothing.
+    if (state !== "gone") {
       if (this.warnedQuiet) return;
       this.warnedQuiet = true;
       console.warn(`[mia] no transcript for ${span}; bot ${state}; webhook events ${JSON.stringify(this.heard)}`);
@@ -389,15 +388,16 @@ class Session {
     const { report, engine, reportTranscript, reportSignals } = await generateReport({ c, kb, transcript: this.transcript, signals: this.signals });
 
     // Knowledge-base loop: fold this meeting into the client's long-term profile.
-    const fresh = await getClient(this.client.id);
-    const profile = fresh && this.transcript.length ? await updateProfile({ c: fresh, report }) : fresh?.profile ?? null;
-
-    this.meeting = await saveMeeting({
-      id: this.id, client_id: this.client.id, source: this.source, started_at: this.started_at,
-      ended_at: endedAt, transcript: reportTranscript, signals: reportSignals,
-      ...(this.transcriptSource && { transcript_source: this.transcriptSource }),
-      suggestions: this.suggestions, suppressed_suggestions: this.engine.gate.suppressedCount, call_state: this.engine.snapshot(),
-      kb, report, report_engine: engine, profile_after: profile,
+    this.meeting = await inTurn(this.client.id, async () => {
+      const fresh = await getClient(this.client.id);
+      const profile = fresh && this.transcript.length ? await updateProfile({ c: fresh, report }) : fresh?.profile ?? null;
+      return saveMeeting({
+        id: this.id, client_id: this.client.id, source: this.source, started_at: this.started_at,
+        ended_at: endedAt, transcript: reportTranscript, signals: reportSignals,
+        ...(this.transcriptSource && { transcript_source: this.transcriptSource }),
+        suggestions: this.suggestions, suppressed_suggestions: this.engine.gate.suppressedCount, call_state: this.engine.snapshot(),
+        kb, report, report_engine: engine, profile_after: profile,
+      });
     });
     this.status = "ended";
     this.engine.dispose();
@@ -406,6 +406,15 @@ class Session {
     this.release();
     return this.meeting;
   }
+}
+
+// One call at a time reads, updates and saves a client's profile, so two calls ending together both count.
+const profileTurns = new Map();
+async function inTurn(clientId, task) {
+  const current = (profileTurns.get(clientId) || Promise.resolve()).catch(() => {}).then(task);
+  profileTurns.set(clientId, current);
+  try { return await current; }
+  finally { if (profileTurns.get(clientId) === current) profileTurns.delete(clientId); }
 }
 
 export function startSession(opts) {

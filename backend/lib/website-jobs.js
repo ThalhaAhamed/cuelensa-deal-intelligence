@@ -36,40 +36,45 @@ export function createWebsiteJobs(store, { crawl = crawlWebsite, betweenJobs = (
     try {
       for (const id of pending) {
         pending.delete(id);
-        const controller = new AbortController();
-        current = { id, controller };
-        const client = await store.updateClient(id, record => {
-          if (!record?.website_url || !websiteActive(record)) return null;
-          queueWebsiteCrawl(record, record.website_crawl.id);
-          record.website_crawl.status = "crawling";
-          return record;
-        });
-        if (!client || controller.signal.aborted) continue;
-        const job = client.website_crawl.id;
-        const edit = change => store.updateClient(id, record => {
-          if (!record || record.website_url !== client.website_url || record.website_crawl?.id !== job || controller.signal.aborted) return null;
-          change(record);
-          return record;
-        });
+        // A job that cannot be saved must not stop the jobs queued behind it.
         try {
-          const result = await crawl(client.website_url, {
-            signal: controller.signal,
-            progress: counts => edit(record => Object.assign(record.website_crawl, counts)),
+          const controller = new AbortController();
+          current = { id, controller };
+          const client = await store.updateClient(id, record => {
+            if (!record?.website_url || !websiteActive(record)) return null;
+            queueWebsiteCrawl(record, record.website_crawl.id);
+            record.website_crawl.status = "crawling";
+            return record;
           });
-          const { sections, attempted, indexed, skipped, limited, message } = result;
-          await edit(record => { record.website_crawl.status = "indexing"; });
-          await edit(record => {
-            invalidateBrief(record);
-            record.website_knowledge = { revision: job, indexed_at: new Date().toISOString(), sections };
-            record.website_crawl = { id: job, status: "ready", attempted, indexed, skipped, limited, message };
+          if (!client || controller.signal.aborted) continue;
+          const job = client.website_crawl.id;
+          const edit = change => store.updateClient(id, record => {
+            if (!record || record.website_url !== client.website_url || record.website_crawl?.id !== job || controller.signal.aborted) return null;
+            change(record);
+            return record;
           });
+          try {
+            const result = await crawl(client.website_url, {
+              signal: controller.signal,
+              progress: counts => edit(record => Object.assign(record.website_crawl, counts)),
+            });
+            const { sections, attempted, indexed, skipped, limited, message } = result;
+            await edit(record => { record.website_crawl.status = "indexing"; });
+            await edit(record => {
+              invalidateBrief(record);
+              record.website_knowledge = { revision: job, indexed_at: new Date().toISOString(), sections };
+              record.website_crawl = { id: job, status: "ready", attempted, indexed, skipped, limited, message };
+            });
+          } catch (error) {
+            await edit(record => {
+              record.website_crawl.status = "failed";
+              record.website_crawl.message = error.message;
+            });
+          }
+          await betweenJobs();
         } catch (error) {
-          await edit(record => {
-            record.website_crawl.status = "failed";
-            record.website_crawl.message = error.message;
-          });
+          console.error("A website crawl could not be saved. Refresh the website to retry it.", error.message);
         }
-        await betweenJobs();
       }
     } finally {
       current = null;
@@ -88,7 +93,9 @@ export function createWebsiteJobs(store, { crawl = crawlWebsite, betweenJobs = (
     if (!draining) drain().catch(error => console.error("Website index worker failed:", error.message));
   }
 
-  return { enqueue, cancel, async resume() {
+  const isQueued = (id) => pending.has(id) || current?.id === id;
+
+  return { enqueue, cancel, isQueued, async resume() {
     for (const client of await store.listClients()) {
       if (websiteActive(client) && client.id !== current?.id && !pending.has(client.id)) enqueue(client.id);
     }

@@ -59,7 +59,7 @@ let db;
 if (provider === "postgresql") {
   try { db = await openPostgres(activeDatabaseUrl); }
   catch {
-    throw new Error("Could not open PostgreSQL. Check the connection URL, TLS certificate and permission to create the cuelensa schema.");
+    throw new Error("Could not open PostgreSQL. Check the connection URL, TLS certificate, channel binding (if the URL requires it) and permission to create the cuelensa schema.");
   }
 } else {
   db = openSqlite();

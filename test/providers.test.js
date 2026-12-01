@@ -59,7 +59,9 @@ test("OpenAI and Grok are selectable system providers that return validated stru
   reply = () => [200, { status: "incomplete", output: [] }];
   assert.equal(await openai.generate(input), null);
   reply = (body) => (body.reasoning ? [400, { error: { message: "Unsupported parameter: reasoning.effort" } }] : [200, message('{"answer":"ok"}')]);
+  const sent = requests.length;
   assert.deepEqual(await openai.generate(input), { answer: "ok" });
+  assert.deepEqual(requests.slice(sent).map((request) => Boolean(request.body.reasoning)), [true, false]);
   reply = () => [401, { error: { message: "bad key openai-test" } }];
   await assert.rejects(openai.generate(input), (error) => {
     assert.equal(openai.describeError(error), "OpenAI auth failed - check OPENAI_API_KEY");

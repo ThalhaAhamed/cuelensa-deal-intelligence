@@ -1,11 +1,49 @@
 import pg from "pg";
 import { parseDatabaseUrl } from "./settings.js";
 
+// channel_binding=require means no connection without it, but the driver only prefers it, so refuse here before
+// anything derived from the password is sent.
+// shortcut: relies on pg 8.23 authentication handlers; recheck them when upgrading pg.
+export class ChannelBoundClient extends pg.Client {
+  refuse() { this.connection.emit("error", new Error("PostgreSQL did not use channel binding, which this connection requires.")); }
+  _handleAuthCleartextPassword() { this.refuse(); }
+  _handleAuthMD5Password() { this.refuse(); }
+  _handleAuthSASL(message) {
+    if (!message.mechanisms.includes("SCRAM-SHA-256-PLUS") || !this.connection.stream.getPeerCertificate) return this.refuse();
+    this.bound = true;
+    super._handleAuthSASL(message);
+  }
+  _handleReadyForQuery(message) {
+    if (this._connecting && !this.bound) return this.refuse(); // a server that asks for no password at all
+    super._handleReadyForQuery(message);
+  }
+}
+
+/** Run `work` in one transaction on a checked-out connection, and discard a connection that cannot be trusted again. */
+export async function runTransaction(connection, work) {
+  // The pool does not listen to a checked-out connection, and an unheard "error" event ends the process.
+  let broken;
+  const lost = (error) => { broken = error; console.error("A PostgreSQL connection closed.", error.code || ""); };
+  connection.on("error", lost);
+  try {
+    await execute(connection, "BEGIN");
+    await work();
+    await execute(connection, "COMMIT");
+  } catch (error) {
+    await connection.query("ROLLBACK").catch((failed) => { broken ||= failed; });
+    throw error;
+  } finally {
+    if (!broken) connection.removeListener("error", lost); // a discarded connection may still report errors
+    connection.release(broken);
+  }
+}
+
 function createPool(url) {
   const config = parseDatabaseUrl(url);
   if (!config) throw new Error("Enter a valid PostgreSQL connection URL.");
-  const pool = new pg.Pool({ ...config, max: 5, connectionTimeoutMillis: 5000, query_timeout: 8000,
-    application_name: "cuelensa" });
+  const { requireChannelBinding, ...connection } = config;
+  const pool = new pg.Pool({ ...connection, ...(requireChannelBinding && { Client: ChannelBoundClient }), max: 5,
+    connectionTimeoutMillis: 5000, query_timeout: 8000, application_name: "cuelensa" });
   pool.on("error", error => console.error("A PostgreSQL connection closed.", error.code || ""));
   return pool;
 }
@@ -50,14 +88,9 @@ export async function openPostgres(url) {
     prepare,
     async writeBatch(commands) {
       const connection = await pool.connect().catch(() => { throw new Error("The workspace database is unavailable."); });
-      try {
-        await execute(connection, "BEGIN");
+      await runTransaction(connection, async () => {
         for (const [sql, args] of commands) await prepare(sql, connection).run(...args);
-        await execute(connection, "COMMIT");
-      } catch (error) {
-        await connection.query("ROLLBACK").catch(() => {});
-        throw error;
-      } finally { connection.release(); }
+      });
     },
   };
 }

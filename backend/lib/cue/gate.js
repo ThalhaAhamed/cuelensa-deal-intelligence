@@ -58,7 +58,10 @@ export class CueGate {
     if (candidate.technical) return newest.find((cue) => cue.topic === candidate.topic);
     return newest.find((cue) => cue.topic === candidate.topic)
       || newest.find((cue) => cue.type === candidate.type && candidate.lineId !== null && cue.lineId === candidate.lineId
-        && !candidate.topic.startsWith("competitor:") && !cue.topic.startsWith("competitor:"))
+        && !candidate.topic.startsWith("competitor:") && !cue.topic.startsWith("competitor:")
+        // Two model cues from one line can be two different needs; they merge only when they say much the same.
+        && !(cue.origin === "ai" && candidate.origin === "ai"
+          && similarity(`${cue.title} ${cue.action}`, `${candidate.title} ${candidate.action}`) < 0.5))
       // The same line and subject under another heading, such as an integration worry and an integration requirement.
       || newest.find((cue) => candidate.lineId !== null && cue.lineId === candidate.lineId
         && cue.topic.split(":")[1] === candidate.topic.split(":")[1] && !candidate.topic.startsWith("competitor:"))

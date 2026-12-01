@@ -37,7 +37,8 @@ export function parseDatabaseUrl(value) {
     if (mode && !["require", "verify-ca", "verify-full", ...(loopback ? ["disable"] : [])].includes(mode)) return null;
     if (binding && !["require", "prefer", "disable"].includes(binding)) return null;
     url.search = "";
-    return { connectionString: url.href, ssl: mode ? mode !== "disable" : !loopback, enableChannelBinding: binding !== "disable" };
+    return { connectionString: url.href, ssl: mode ? mode !== "disable" : !loopback, enableChannelBinding: binding !== "disable",
+      requireChannelBinding: binding === "require" };
   } catch { return null; }
 }
 const databaseUrl = z.string().trim().max(4096).refine(value => !value || parseDatabaseUrl(value),

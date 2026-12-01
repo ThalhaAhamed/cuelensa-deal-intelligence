@@ -279,7 +279,7 @@ export class CueEngine {
       const [prefix, subject] = cue.topic.split(":");
       const acted = ["concern", "unaddressed"].includes(prefix) ? this.answered(subject, cue.lineId)
         : this.lines.some((line) => line.id > cue.lineId && (cue.type === "coaching" || (line.role === "rep" && line.substantive !== false
-          && (line.text.includes("?") || [cue.say, cue.title].some((part) => part && containment(part, line.text) >= 0.3)))));
+          && [cue.say, cue.title].some((part) => part && containment(part, line.text) >= 0.3))));
       if (acted) this.publish(this.gate.close(id, "addressed", "conversation").events);
     }
     if (output.stage) this.state.advance(output.stage);

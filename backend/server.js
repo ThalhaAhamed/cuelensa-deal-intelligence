@@ -125,7 +125,7 @@ app.post("/api/settings/test-database", wrap(async (req, res) => {
   const url = process.env.MIA_DATABASE_URL || value?.trim() || setting("MIA_DATABASE_URL");
   if (!parseDatabaseUrl(url)) return res.status(400).json({ error: "Enter a PostgreSQL connection URL. Remote connections require verified TLS." });
   try { await testPostgres(url); res.json({ connected: true }); }
-  catch { res.status(502).json({ error: "Could not connect to PostgreSQL. Check the address, credentials and TLS certificate." }); }
+  catch { res.status(502).json({ error: "Could not connect to PostgreSQL. Check the address, credentials, TLS certificate and channel binding if the URL requires it." }); }
 }));
 app.post("/api/settings/test-docs", wrap(async (_req, res) => {
   const { url, tool } = docsMcpSettings();
@@ -251,7 +251,8 @@ app.post("/api/clients/:id/website", wrap(async (req, res) => {
   const client = changed || await store.getClient(req.params.id);
   if (!client) return res.status(404).json({ error: "Client not found." });
   if (!client.website_url) return res.status(400).json({ error: "Save a website URL on this client first." });
-  if (changed) websiteJobs.enqueue(client.id);
+  // An active status with nothing queued is a crawl whose result could not be saved; run it again.
+  if (changed || !websiteJobs.isQueued(client.id)) websiteJobs.enqueue(client.id);
   res.status(202).json(websiteState(client));
 }));
 

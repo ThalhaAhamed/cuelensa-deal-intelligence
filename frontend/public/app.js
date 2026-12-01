@@ -677,6 +677,8 @@ function renderProfile() {
 const KB_TILES = ["#kbGoals", "#kbPains", "#kbObjections", "#kbAsk", "#kbTheirQs", "#kbStake", "#kbExpect"];
 
 function renderKb(kb, engine) {
+  // During a call the cheat-sheet stays with that call's client, whichever client Prepare is showing.
+  const cheatSheet = !state.session || state.session.clientId === state.client?.id;
   const sum = $("#kbSummary");
   $("#kbBriefNotes").open = !kb;
   if (!kb) {
@@ -684,7 +686,7 @@ function renderKb(kb, engine) {
     sum.textContent = "Save the client, then generate a knowledge base of likely pain points, expectations, objections and questions.";
     for (const id of KB_TILES) $(id).innerHTML = "";
     for (const id of ["#kbPains", "#kbObjections", "#kbTheirQs"]) $(id).innerHTML = `<p class="empty">Appears after you generate the knowledge base.</p>`;
-    $("#kbMini").innerHTML = "";
+    if (cheatSheet) $("#kbMini").innerHTML = "";
     return;
   }
   sum.className = "kb-summary";
@@ -713,7 +715,7 @@ function renderKb(kb, engine) {
   $("#kbTheirQs").innerHTML = kb.questions_they_may_ask.map((q) => `<div class="kb-item"><b>${esc(q.question)}</b><i>${esc(q.suggested_answer)}</i></div>`).join("");
   $("#kbStake").innerHTML = (kb.stakeholders || []).map((s) => `<div class="person"><div><b>${esc(s.name)}</b><span>${esc([s.role, s.likely_priorities].filter(Boolean).join(" · "))}</span></div></div>`).join("") || `<p class="empty">No stakeholders listed.</p>`;
   $("#kbExpect").innerHTML = kb.expectations.length ? `<span class="label">They expect</span><ul class="plain-list" style="margin-top:6px">${kb.expectations.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
-  $("#kbMini").innerHTML = `
+  if (cheatSheet) $("#kbMini").innerHTML = `
     <h3>Goals</h3><ul>${kb.goals_for_call.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
     <details><summary>Questions to ask</summary><ul>${[...sourcedQuestions.map(item => item.question), ...kb.questions_to_ask].map((x) => `<li>${esc(x)}</li>`).join("")}</ul></details>
     <details><summary>Objection handling</summary><ul>${kb.likely_objections.map((o) => `<li><b>${esc(o.objection)}:</b> ${esc(o.response)}</li>`).join("")}</ul></details>`;
@@ -808,7 +810,8 @@ $("#liveLens").onchange = async (event) => {
 // ---------------- live
 function beginLive(s, historyMode = "push") {
   state.ws?.close();
-  state.session = { id: s.id, client: s.client, source: s.source, lensEnabled: s.lensEnabled };
+  state.session = { id: s.id, client: s.client, clientId: s.clientId, source: s.source, lensEnabled: s.lensEnabled };
+  renderKb(state.client.kb, state.client.kb_engine); // the live cheat-sheet is this call's brief
   resetCues();
   revealTechnicalCues(false);
   $("#liveOverlayLink").href = `/overlay/?session=${encodeURIComponent(s.id)}`;
@@ -820,6 +823,7 @@ function beginLive(s, historyMode = "push") {
   $("#liveSource").textContent = ` · ${SOURCES[s.source]}`;
   $("#botStatus").hidden = true;
   $("#endCall").disabled = false; $(".dot.rec").style.display = "";
+  $("#endCall").textContent = "End call & build report"; // a cancelled call leaves its own label behind
   show("live", { historyMode });
   connectLive(s);
 }
@@ -868,10 +872,11 @@ function connectLive(s) {
       data.transcript.forEach((u) => addUtt(u)); data.signals.forEach(addSignal);
       renderCallMap();
     }
-    if (type === "analyzing") $("#thinking").hidden = !data || !state.session.lensEnabled;
-    if (type === "ended") { finished = true; showReport(data); }
+    if (type === "analyzing") $("#thinking").hidden = !data || !state.session?.lensEnabled;
+    if (type === "ended") { finished = true; finishCall(data); }
     if (type === "cancelled") {
       finished = true;
+      state.session = null; // so that Live call looks for the call that is running now
       revealTechnicalCues(false);
       $("#liveLens").disabled = true;
       $("#endCall").disabled = true;
@@ -1071,21 +1076,34 @@ $("#endCall").addEventListener("click", async (e) => {
   $(".dot.rec").style.display = "none";
   try {
     const m = await api(`/api/sessions/${state.session.id}/end`, { method: "POST" });
-    showReport(m);
+    finishCall(m);
   }
   catch (err) { toast({ kind: "error", title: "Could not end call", text: err.message }); b.disabled = false; }
   finally { b.textContent = "End call & build report"; }
 });
 
 // ---------------- report
+function retireCall() {
+  state.ws?.close();
+  state.ws = null;
+  state.session = null;
+  $("#endCall").textContent = "End call & build report";
+}
+
+/** Open the report for someone still watching that call; otherwise say it is ready and leave them where they are. */
+function finishCall(meeting) {
+  if (state.session?.id !== meeting.id) return; // already handled: a call reports its end on two channels
+  if ($("#view-live").classList.contains("active")) return showReport(meeting);
+  retireCall();
+  renderLiveView();
+  refreshWorkspace().catch(() => {}); // lists the new report if Workspace is already open
+  toast({ kind: "saved", title: "Report ready", text: "Open it from Workspace, under Recent reports." });
+}
+
 function showReport(m, historyMode = "push") {
   const isCurrentCall = state.session?.id === m.id;
   const clientName = (isCurrentCall && state.session.client) || state.client?.company || state.client?.name || "Post-call report";
-  if (isCurrentCall) {
-    state.ws?.close();
-    state.ws = null;
-    state.session = null;
-  }
+  if (isCurrentCall) retireCall();
   $("#endCall").textContent = "End call & build report";
   const r = m.report;
   const used = (m.suggestions || []).filter((s) => s.status === "used").length;

@@ -79,7 +79,7 @@ export async function botState(botId) {
     const { status } = await call("GET", `/bots/${encodeURIComponent(botId)}/status`);
     if (!status) return "unknown";
     return /^(joining|inwaitingroom|inmeeting|recording|recordingpermissionallowed)$/i.test(status) ? "active" : "gone";
-  } catch { return "unknown"; }
+  } catch (error) { return error.status === 404 ? "gone" : "unknown"; }
 }
 
 export async function removeBot(botId) {

@@ -3,7 +3,7 @@
 ## MeetStream
 
 1. In the MeetStream dashboard, finish Dashboard Setup and create a key under **Configure → API Keys**. Add it in Cuelensa **Settings** or set `MEETSTREAM_API_KEY` in the server environment. [MeetStream quickstart](https://docs.meetstream.ai/guides/get-started/create-your-first-bot)
-2. Choose a callback setup. On a hosted install, use the authenticated HTTPS deployment. On a local install, set `MIA_CALLBACK_PORT` and point a public HTTPS tunnel at that listener. Set `PUBLIC_URL` or use the automatic address from Cuelensa’s Cloudflare tunnel script. [HTTPS hosting](hosting.md) · [Local tunnel](self-hosting.md#meetstream-integration)
+2. Choose a callback setup. On a hosted install, use the authenticated HTTPS deployment. On a source install on your computer, set `MIA_CALLBACK_PORT` and point a public HTTPS tunnel at that listener. Docker on your computer cannot expose that listener, so use the hosted deployment there. Set `PUBLIC_URL` or use the automatic address from Cuelensa’s Cloudflare tunnel script. [HTTPS hosting](hosting.md) · [Local tunnel](self-hosting.md#meetstream-integration)
 3. Choose **Meeting bot**, **Meeting bot + Client Lens**, or **Meeting assistant** in **Prepare**. Enter the meeting URL and your display name, then admit the bot if necessary.
 4. For a listening bot, confirm speech appears in **Live call**. The Client Lens preset enables live cues from that transcript. For the floating Windows overlay, open Client Lens from the Google Meet tab in Chrome. End the session to save its report. [Install Client Lens](../browser-extension/README.md)
 

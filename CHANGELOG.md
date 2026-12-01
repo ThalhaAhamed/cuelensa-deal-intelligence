@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Refuse a PostgreSQL connection that cannot use channel binding when the URL requires it, discard connections after a failed rollback, and survive a connection lost during a write.
+- End a quiet call only when MeetStream reports that its bot has gone, so a failing status check no longer ends it.
+- Keep two model cues from one line separate when they differ, and close a cue only after a related presenter reply.
+- Keep both updates when two calls for a client end together, and keep website crawls recoverable after a failed save.
+- Create a new assistant configuration after the MeetStream account changes.
+- Keep the live cheat-sheet on the active call, stay on the current page when a report finishes, and find the running call after one is cancelled.
+- Write the Windows native host manifest as UTF-8, and document that the local tunnel needs a source install.
 - Apply a client's local-only setting during a live call, including the meeting assistant's tools and the report.
 - Reject cue wording that contradicts its source's negation or changes a figure's unit.
 - Rank source excerpts against the question asked, and keep a follow-up on its earlier subject.
