@@ -1,5 +1,7 @@
 // Cuelensa dashboard.
 
+import { aiStatus, arrangeCues, callMapHtml, cueCard, cueRow, cueType, handledRow, isPrivate, sourceHtml, speakerPicker } from "./cue-view.js";
+
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -13,7 +15,8 @@ const LABEL = { pain_point: "Pain point", objection: "Objection", buying_signal:
 const SOURCES = { meetstream: "Meeting bot", mia: "Meeting assistant" };
 const OWNERS = { us: "Our team", client: "Client", both: "Both" };
 
-const state = { clients: [], client: null, session: null, ws: null, signals: [], filters: new Set() };
+const state = { clients: [], client: null, session: null, ws: null, signals: [], filters: new Set(),
+  cues: new Map(), intel: null, speakers: [], pickedCue: null, openContext: new Set(), cueMarkup: {} };
 let requestedCue;
 
 // ---------------- navigation
@@ -242,7 +245,7 @@ function renderWorkspace({ active, recent, followUps, totals }) {
 const settingsForm = $("#settingsForm");
 const secretNames = ["GEMINI_API_KEY", "ANTHROPIC_API_KEY", "MEETSTREAM_API_KEY", "MIA_DOCS_MCP_TOKEN", "MIA_DATABASE_URL"];
 const settingsDefaults = { MIA_AGENT_LLM_PROVIDER: "google", MIA_AGENT_LLM_MODEL: "gemini-2.5-flash",
-  MIA_AGENT_LLM_KEY_SOURCE: "user", MIA_DATABASE_PROVIDER: "sqlite" };
+  MIA_AGENT_LLM_KEY_SOURCE: "user", MIA_DATABASE_PROVIDER: "sqlite", MIA_GEMINI_LIVE_MODEL: "gemini-flash-lite-latest" };
 for (const key of secretNames) {
   const database = key === "MIA_DATABASE_URL";
   const button = Object.assign(document.createElement("button"), { type: "button", className: "btn sm",
@@ -272,6 +275,10 @@ function renderSettings(settings) {
   $("#databaseStatus").textContent = settings.databaseRestartRequired
     ? `Active: ${activeName} · After restart: ${nextName}` : `Active database: ${activeName}`;
   settingsForm.elements.MIA_PROVIDER.value = settings.ready ? settings.provider : "offline";
+  // The server environment may name another model; show it rather than a blank choice.
+  const speed = settingsForm.elements.MIA_GEMINI_LIVE_MODEL;
+  const model = settings.options.MIA_GEMINI_LIVE_MODEL;
+  if (model && ![...speed.options].some(option => option.value === model)) speed.add(new Option(model, model));
   for (const [key, value] of Object.entries(settings.options)) {
     if (key !== "MIA_PROVIDER") settingsForm.elements[key].value = value || settingsDefaults[key] || "";
   }
@@ -772,6 +779,9 @@ function renderLens(enabled) {
     $("#thinking").hidden = true;
     $(".toast.live-cue")?.remove();
     revealTechnicalCues(false);
+    state.intel = null;
+    renderCues();
+    renderCallMap();
   }
 }
 
@@ -794,34 +804,46 @@ $("#liveLens").onchange = async (event) => {
 // ---------------- live
 function beginLive(s, historyMode = "push") {
   state.ws?.close();
-  state.technicalCues = new Map();
-  revealTechnicalCues(false);
   state.session = { id: s.id, client: s.client, source: s.source, lensEnabled: s.lensEnabled };
+  resetCues();
+  revealTechnicalCues(false);
   $("#liveOverlayLink").href = `/overlay/?session=${encodeURIComponent(s.id)}`;
   $("#liveLens").disabled = s.source !== "meetstream";
   $("#liveLensControl").hidden = s.source !== "meetstream";
   renderLens(s.lensEnabled);
-  state.liveWords = { rep: 0, client: 0 };
-  $("#liveTalkRatio").innerHTML = renderTalkRatio(state.liveWords);
-  $("#liveCueCount").textContent = "0 cues";
-  state.signals = []; state.filters.clear();
-  $("#transcript").innerHTML = ""; $("#signals").innerHTML = "";
-  $("#suggestions").innerHTML = '<p class="empty">General coaching cues appear as the client speaks.</p>';
+  resetTranscript();
   $("#liveClient").textContent = state.client.company || state.client.name;
   $("#liveSource").textContent = ` · ${SOURCES[s.source]}`;
   $("#botStatus").hidden = true;
   $("#endCall").disabled = false; $(".dot.rec").style.display = "";
-  renderFilters(); show("live", { historyMode });
+  show("live", { historyMode });
+  connectLive(s);
+}
 
+function resetTranscript() {
+  state.signals = []; state.filters.clear();
+  state.liveWords = { rep: 0, client: 0 };
+  $("#liveTalkRatio").innerHTML = renderTalkRatio(state.liveWords);
+  $("#transcript").innerHTML = ""; $("#signals").innerHTML = "";
+  renderFilters();
+}
+
+function connectLive(s) {
   const proto = location.protocol === "https:" ? "wss" : "ws";
   const ws = new WebSocket(`${proto}://${location.host}/ws?session=${s.id}`);
   state.ws = ws;
+  let finished = false;
   ws.onmessage = (ev) => {
     if (state.ws !== ws) return;
     const { type, data } = JSON.parse(ev.data);
     if (type === "hello") {
+      // A reconnect replays the whole call, so start from a clean slate.
+      resetTranscript();
+      resetCues();
       renderLens(data.lensEnabled);
-      data.transcript.forEach((u) => addUtt(u)); data.signals.forEach(addSignal); data.suggestions.forEach((x) => addSuggestion(x, false));
+      state.intel = data.lensEnabled ? data.intel : null; state.speakers = data.speakers || [];
+      data.transcript.forEach((u) => addUtt(u)); data.signals.forEach(addSignal); data.suggestions.forEach((x) => putCue(x, false));
+      renderCues(); renderCallMap();
       if (data.bot) setBot(data.bot);
       if (data.status === "ending") { $("#endCall").disabled = true; $("#endCall").textContent = "Building report…"; }
     }
@@ -832,10 +854,20 @@ function beginLive(s, historyMode = "push") {
     if (type === "status" && data === "live") { $("#endCall").disabled = false; $("#endCall").textContent = "End call & build report"; }
     if (type === "utterance") addUtt(data, true);
     if (type === "signal") addSignal(data);
-    if (type === "suggestion") addSuggestion(data, true);
+    if (type === "suggestion") { putCue(data, true); renderCues(); }
+    if (type === "cue_update") { putCue(data, false); renderCues(); }
+    if (type === "intel") { state.intel = data; renderCues(); renderCallMap(); }
+    if (type === "speakers") { state.speakers = data; renderCallMap(); }
+    if (type === "roles") {
+      resetTranscript();
+      state.speakers = data.speakers;
+      data.transcript.forEach((u) => addUtt(u)); data.signals.forEach(addSignal);
+      renderCallMap();
+    }
     if (type === "analyzing") $("#thinking").hidden = !data || !state.session.lensEnabled;
-    if (type === "ended") showReport(data);
+    if (type === "ended") { finished = true; showReport(data); }
     if (type === "cancelled") {
+      finished = true;
       revealTechnicalCues(false);
       $("#liveLens").disabled = true;
       $("#endCall").disabled = true;
@@ -843,6 +875,13 @@ function beginLive(s, historyMode = "push") {
       $(".dot.rec").style.display = "none";
       setBot({ label: data?.label || "Call ended", message: data?.message });
     }
+  };
+  ws.onclose = (event) => {
+    if (state.ws !== ws || finished || state.session?.id !== s.id) return;
+    if (event.code === 4404) { setBot({ label: "This call is no longer active", failed: true }); return; }
+    $("#cueEngine").textContent = "Connection lost. Reconnecting…";
+    $("#cueEngine").classList.add("warn");
+    setTimeout(() => { if (state.ws === ws && state.session?.id === s.id) connectLive(s); }, 1500);
   };
 }
 
@@ -894,77 +933,131 @@ function renderSignals() {
     `<li><span class="tag t-${s.type}">${LABEL[s.type]}</span> <b>${esc(s.summary)}</b><q>${esc(s.speaker)}: ${esc(s.quote)}</q></li>`).join("");
 }
 
+// ---------------- live cues
+// Cues that quote a source, and technical answers, stay off the workspace until the presenter reveals them, so a
+// shared screen does not show them. The overlay and the private Windows Lens are the private surfaces.
+function resetCues() {
+  state.cues.clear(); state.openContext.clear();
+  state.intel = null; state.speakers = []; state.pickedCue = null; state.cueMarkup = {};
+  renderCues(); renderCallMap();
+}
+
 function revealTechnicalCues(visible) {
-  const panel = $("#technicalCues");
-  panel.hidden = !visible;
+  $("#technicalCues").hidden = !visible;
   const button = $("#revealTechnicalCues");
   button.setAttribute("aria-expanded", String(visible));
   button.textContent = visible ? "Hide technical cues" : "Reveal technical cues";
-  const box = $("#technicalSuggestions");
-  box.replaceChildren();
-  if (visible) {
-    for (const cue of state.technicalCues.values()) appendSuggestion(box, cue);
-    if (!box.children.length) box.innerHTML = '<p class="empty">No technical cues yet.</p>';
-  } else {
+  delete state.cueMarkup["#technicalSuggestions"];
+  $("#technicalSuggestions").replaceChildren();
+  if (!visible) {
     const dialog = $("#technicalSource");
     if (dialog.open && dialog.dataset.live === "true") dialog.close();
     if (dialog.dataset.live === "true") $("#technicalSourceBody").replaceChildren();
   }
+  renderCues();
 }
 
 $("#revealTechnicalCues").onclick = () => revealTechnicalCues($("#technicalCues").hidden);
 
-function addSuggestion(s, popup) {
-  if (s.technical || s.sources?.length) {
-    state.technicalCues.set(s.id, s);
-    if (!$("#technicalCues").hidden) appendSuggestion($("#technicalSuggestions"), s);
-    if (requestedCue === s.id && $("#view-live").classList.contains("active") && new URLSearchParams(location.search).get("cue") === s.id) {
+function putCue(cue, fresh) {
+  const known = state.cues.has(cue.id);
+  state.cues.set(cue.id, cue);
+  if (cue.status !== "new" && state.pickedCue === cue.id) state.pickedCue = null;
+  if (isPrivate(cue)) {
+    if (requestedCue === cue.id && $("#view-live").classList.contains("active") && new URLSearchParams(location.search).get("cue") === cue.id) {
       requestedCue = null;
       const url = new URL(location.href);
       url.searchParams.delete("cue");
       history.replaceState(null, "", url);
-      showCueDetails(s, null, true);
+      showCueDetails(cue, null, true);
     }
     return;
   }
-  const box = $("#suggestions");
-  appendSuggestion(box, s);
-  $("#liveCueCount").textContent = `${box.children.length} ${box.children.length === 1 ? "cue" : "cues"}`;
-  if (popup && $("#view-live").classList.contains("active")) toast(s, true);
+  if (fresh && !known && cue.priority === "high" && $("#view-live").classList.contains("active")) toast(cue, true);
 }
 
-function appendSuggestion(box, s) {
-  box.querySelector("p.empty")?.remove();
-  const el = document.createElement("div");
-  el.className = `sug ${s.priority} ${s.status || ""}`; el.id = s.id;
-  const sourced = Boolean(s.sources?.length);
-  el.innerHTML = `<div class="k">${esc(s.kind.replace("_", " "))}</div><b>${esc(s.title)}</b>
-    ${sourced ? `<div class="why">${esc(s.why)}</div>` : `<p>${esc(s.text)}</p><div class="why">${esc(s.why)}</div>`}
-    <div class="btns">${sourced ? '<button class="btn sm" data-evidence>View source</button>' : ""}<button class="btn sm" data-a="used">✓ Used it</button><button class="btn sm" data-a="dismissed">Dismiss</button></div>`;
-  if (sourced) $("[data-evidence]", el).onclick = () => showCueDetails(s, null, true);
-  $$("[data-a]", el).forEach((b) => b.addEventListener("click", () => {
-    el.classList.remove("used", "dismissed");
-    s.status = b.dataset.a;
-    el.classList.add(s.status);
-    api(`/api/sessions/${state.session.id}/suggestions/${s.id}`, { method: "POST", body: { status: b.dataset.a } }).catch(() => {});
-  }));
-  box.prepend(el);
+/** Replace markup only when it changes, so open details, focus and screen readers are left alone. */
+function paint(target, markup) {
+  if (state.cueMarkup[target] === markup) return;
+  state.cueMarkup[target] = markup;
+  $(target).innerHTML = markup;
 }
+
+function renderCues() {
+  const open = new Map([...state.cues].filter(([, cue]) => !isPrivate(cue)));
+  const { now, next, handled } = arrangeCues(open, state.intel, state.pickedCue);
+  const engine = aiStatus(state.intel?.ai);
+  $("#cueEngine").textContent = engine.text;
+  $("#cueEngine").classList.toggle("warn", engine.warn);
+  const hidden = [...state.cues.values()].filter((cue) => isPrivate(cue) && cue.status === "new").length;
+  const revealed = !$("#technicalCues").hidden;
+  paint("#cueNow", now ? cueCard(now, { open: state.openContext.has(now.id) })
+    : `<p class="muted small cue-idle">${state.intel?.next_move ? `Next: ${esc(state.intel.next_move)}.` : "General coaching cues appear as the client speaks."}</p>`);
+  paint("#cueHidden", hidden && !revealed ? `<p class="muted small">${hidden} sourced or technical ${hidden === 1 ? "cue is" : "cues are"} hidden.</p>` : "");
+  paint("#cueNext", next.map(cueRow).join(""));
+  $("#cueHandled").hidden = !handled.length;
+  paint("#cueHandled ul", handled.map(handledRow).join(""));
+  $("#cueHandled summary").textContent = `Handled (${handled.length})`;
+  if (revealed) {
+    const private_ = [...state.cues.values()].filter((cue) => isPrivate(cue) && cue.status !== "dismissed").reverse();
+    paint("#technicalSuggestions", private_.map((cue) => cueCard(cue, { open: state.openContext.has(cue.id) })).join("")
+      || '<p class="empty">No technical cues yet.</p>');
+  }
+  const total = next.length + (now ? 1 : 0);
+  $("#liveCueCount").textContent = `${total} ${total === 1 ? "cue" : "cues"}`;
+}
+
+function renderCallMap() {
+  paint("#callMap", callMapHtml(state.intel));
+  paint("#speakerPick", speakerPicker(state.speakers, state.intel?.rep_identified));
+}
+
+$("#cuePanel").addEventListener("click", (event) => {
+  const pick = event.target.closest("[data-pick]");
+  if (pick) { state.pickedCue = pick.dataset.pick; renderCues(); return; }
+  const card = event.target.closest("[data-cue]");
+  const cue = card && state.cues.get(card.dataset.cue);
+  if (!cue) return;
+  if (event.target.closest("[data-evidence]")) showCueDetails(cue, null, true);
+  const status = event.target.closest("[data-a]")?.dataset.a;
+  if (!status || !state.session) return;
+  const previous = cue.status;
+  cue.status = status; state.pickedCue = null; renderCues();
+  api(`/api/sessions/${state.session.id}/suggestions/${cue.id}`, { method: "POST", body: { status } }).catch((error) => {
+    cue.status = previous; renderCues(); showError(error);
+  });
+});
+$("#cuePanel").addEventListener("toggle", (event) => {
+  const id = event.target.closest?.("[data-cue]")?.dataset.cue;
+  if (!id) return;
+  if (event.target.open) state.openContext.add(id); else state.openContext.delete(id);
+}, true);
+$("#speakerPick").addEventListener("change", (event) => {
+  const select = event.target.closest("[data-rep-speaker]");
+  if (!select || !state.session) return;
+  api(`/api/sessions/${state.session.id}/speakers`, { method: "PATCH", body: { repSpeaker: select.value } }).catch(showError);
+});
 
 const showTechnicalSource = cue => showCueDetails(cue);
 
 function showCueDetails(cue, meeting, live = false) {
   const dialog = $("#technicalSource");
   dialog.dataset.live = String(live);
-  const website = cue.sources?.some(source => source.type === "website");
-  $("#technicalSourceTitle").textContent = meeting ? cue.title : website ? "Client website source" : "Technical source";
+  const sources = cue.sources || [];
+  const website = sources.some(source => source.type === "website");
+  const approved = sources.some(source => source.type !== "website" && (!source.trust || source.trust === "verified"));
+  // An approved answer's "text" is its quote, which the source block already shows.
+  const line = cue.say ?? cue.text;
+  $("#technicalSourceTitle").textContent = meeting ? cue.title : website ? "Client website source" : approved ? "Technical source" : "Cue source";
   $("#technicalSourceBody").innerHTML = `
     ${meeting ? `<p class="muted small">${esc(meeting.client)} · ${esc(workspaceDate(meeting.started_at))}</p>` : ""}
-    ${cue.text && (website || (meeting && !cue.sources?.length)) ? `<p>${esc(cue.text)}</p>` : ""}
+    <p class="muted small">${esc(cueType(cue))}</p>
+    ${cue.what ? `<p>${esc(cue.what)}</p>` : ""}
     ${cue.why ? `<p class="muted">${esc(cue.why)}</p>` : ""}
-    ${(cue.sources || []).map(source => `<blockquote><p>${esc(source.quote)}</p><footer>${esc(source.name)}${source.type === "website" ? ' · <a class="website-source" data-website-origin target="_blank" rel="noopener noreferrer">Open webpage</a>' : ""}</footer></blockquote>`).join("")}
+    ${cue.action ? `<p><b>${esc(cue.action)}</b></p>` : ""}
+    ${line ? `<p>${esc(line)}</p>` : ""}
+    ${sources.map(sourceHtml).join("")}
     ${meeting ? `<div class="actions"><a class="btn sm" href="?session=${encodeURIComponent(meeting.id)}">Open report</a></div>` : ""}`;
-  $$("[data-website-origin]", dialog).forEach((link, index) => setWebsiteLink(link, cue.sources.filter(source => source.type === "website")[index].url));
   if (!dialog.open) dialog.showModal();
 }
 
@@ -992,6 +1085,12 @@ function showReport(m, historyMode = "push") {
   $("#endCall").textContent = "End call & build report";
   const r = m.report;
   const used = (m.suggestions || []).filter((s) => s.status === "used").length;
+  const handled = (m.suggestions || []).filter((s) => s.status === "addressed").length;
+  const call = m.call_state;
+  const openItems = call ? [
+    ...call.concerns.filter((item) => item.status !== "resolved").map((item) => `<li><span class="map-status status-${esc(item.status)}">${item.status === "open" ? "Unanswered" : "Not confirmed resolved"}</span><b>${esc(item.label)} concern</b> · ${esc(item.quote)}</li>`),
+    ...call.discovery.filter((item) => item.status !== "captured").map((item) => `<li>Still unknown: ${esc(item.label)}</li>`),
+  ] : [];
   const cited = m.suggestions.filter((item) => item.sources?.length);
   const duration = Math.round((Date.parse(m.ended_at) - Date.parse(m.started_at)) / 1000);
   const counts = m.transcript.reduce(countWords, { rep: 0, client: 0 });
@@ -1023,15 +1122,18 @@ function showReport(m, historyMode = "push") {
     <section class="tile s5"><div class="tile-head"><h2>Risks</h2><span class="tag t-risk">${r.risks.length}</span></div>${list(r.risks, (x) => `<li>${esc(x)}</li>`)}</section>
     <section class="tile ${cited.length ? "s7" : "s12"}"><div class="tile-head"><h2>Client requirements</h2></div><div class="requirement-list">
       ${r.client_requirements.map((x) => `<article><div><h3>${esc(x.requirement)}</h3><span class="pill ${esc(x.priority)}">${esc(x.priority)}</span></div>${x.evidence ? `<p class="muted">${esc(x.evidence)}</p>` : ""}</article>`).join("") || '<p class="muted">None captured</p>'}</div></section>
-    ${cited.length ? `<section class="tile s5 evidence-tile"><div class="tile-head"><h2>${cited.some(item => item.sources.some(source => source.type === "website")) ? "Coaching sources" : "Technical sources"}</h2></div><div class="source-list">${cited.map((item) =>
-      `<div><p>${esc(corrections.get(item.why) || item.why || item.title)}</p><button class="btn sm" data-report-cue="${esc(item.id)}">View source<span class="sr-only">: ${esc(corrections.get(item.why) || item.why || item.title)}</span></button></div>`).join("")}</div></section>` : ""}
+    ${cited.length ? `<section class="tile s5 evidence-tile"><div class="tile-head"><h2>${cited.every(item => item.sources.every(source => source.type !== "website" && (!source.trust || source.trust === "verified"))) ? "Technical sources" : "Coaching sources"}</h2></div><div class="source-list">${cited.map((item) => {
+      const subject = corrections.get(item.what) || item.what || item.why || item.title;
+      return `<div><p>${esc(subject)}</p><button class="btn sm" data-report-cue="${esc(item.id)}">View source<span class="sr-only">: ${esc(subject)}</span></button></div>`;
+    }).join("")}</div></section>` : ""}
+    ${openItems.length ? `<section class="tile s12"><div class="tile-head"><h2>Open at the end of the call</h2><span class="muted small">Tracked by Client Lens</span></div><ul class="open-items">${openItems.join("")}</ul></section>` : ""}
     <details class="tile s12 review-disclosure"><summary>Follow-up email draft</summary><pre>${esc(r.follow_up_email)}</pre></details>
     <details class="tile s12 review-disclosure"><summary>Call signals and coaching</summary>
       <div class="report-detail-grid">
         <section><h3>Pain points</h3>${list(r.pain_points, (p) => `<li><b>${esc(p.title)}</b> · ${esc(p.detail)}</li>`)}</section>
         <section><h3>Objections</h3>${list(r.objections, (o) => `<li><span class="pill ${esc(o.status)}">${esc(o.status.replace("_", " "))}</span> <b>${esc(o.objection)}</b> · ${esc(o.notes)}</li>`)}</section>
         <section><h3>Buying signals</h3>${list(r.buying_signals, (x) => `<li>${esc(x)}</li>`)}</section>
-        <section><h3>Cue activity</h3><p>${used} of ${m.suggestions.length} cues used${m.suppressed_suggestions ? ` · ${m.suppressed_suggestions} held back` : ""}.</p><p class="muted small">${r.transcript_quality ? `Transcript quality: ${esc(r.transcript_quality)} · ` : ""}${esc(m.report_engine)}</p></section>
+        <section><h3>Cue activity</h3><p>${used} of ${m.suggestions.length} cues used${handled ? ` · ${handled} handled in conversation` : ""}${m.suppressed_suggestions ? ` · ${m.suppressed_suggestions} repeats or weak cues held back` : ""}.</p><p class="muted small">${r.transcript_quality ? `Transcript quality: ${esc(r.transcript_quality)} · ` : ""}${esc(m.report_engine)}</p></section>
       </div>
     </details>
     <details class="tile s12 review-disclosure"><summary>${corrections.size ? "Corrected transcript" : "Transcript"} (${transcriptCount})${m.transcript_source === "meetstream_post_call" ? " · Recovered after the call" : ""}</summary>

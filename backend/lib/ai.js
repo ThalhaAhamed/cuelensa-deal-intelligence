@@ -1,13 +1,13 @@
 // MIA intelligence layer. Uses Gemini or Claude when credentials are available, otherwise the offline engine.
 // MIA_PROVIDER=gemini|claude picks one explicitly; without it, the first provider with a key wins (Gemini, then Claude).
-import { KnowledgeBase, LiveAnalysis, PostCallReport, ProfileUpdate } from "./schemas.js";
+import { KnowledgeBase, PostCallReport, ProfileUpdate } from "./schemas.js";
 import * as offline from "./heuristic.js";
 import { createGemini } from "./providers/gemini.js";
 import { createClaude } from "./providers/claude.js";
 import { setting } from "./settings.js";
-import { findTechnicalSource, latestClientQuestion } from "./technical-sources.js";
 import { agreedFollowUps, reportCorrections } from "./report-evidence.js";
-import { websiteCallCue, websiteContext, websiteQuestions } from "./website-context.js";
+import { websiteContext, websiteQuestions } from "./website-context.js";
+import { buildPrompt, CueAnalysis, CUE_SYSTEM } from "./cue/model.js";
 
 let provider, previousConfig;
 function pickProvider() {
@@ -83,65 +83,28 @@ website citations. Distinguish website claims from assumptions and avoid re-aski
 }
 
 // ---------- During call
-export async function analyzeLive({ c, kb, transcript, newUtterances, recentSuggestions, alreadySeen, localOnly = false }) {
-  const batchStart = transcript.indexOf(newUtterances[0]);
-  const earlier = transcript.slice(0, batchStart >= 0 ? batchStart : Math.max(0, transcript.length - newUtterances.length));
-  const asked = localOnly ? null : latestClientQuestion(newUtterances, earlier);
-  const answer = asked ? findTechnicalSource(c, newUtterances, earlier, asked) : null;
-  // A question credited to the rep only counts when an approved source answers it; otherwise coach as usual.
-  const technicalQuestion = asked?.fromRep && !answer ? null : asked;
-  const websiteCue = localOnly || technicalQuestion ? null : websiteCallCue(c, newUtterances, recentSuggestions);
-  const withSource = (result) => {
-    if (websiteCue) return { ...result, suggestions: [websiteCue] };
-    if (!technicalQuestion) return result;
-    if (!answer) return { ...result, suggestions: [{
-      kind: "question", title: "Clarify before answering", technical: true, priority: "high",
-      why: technicalQuestion.question,
-      text: technicalQuestion.facet?.probe || "Which part is most important for your workflow? I’ll verify the details.",
-    }] };
-    const quote = answer.sources[0].quote;
-    // Prefer a verbatim, approved excerpt over generated product or security claims.
-    return { ...result, suggestions: [{ kind: "solution", title: "Technical source available", text: quote,
-      why: answer.question, priority: "high", sources: answer.sources }] };
-  };
-  const fmt = (u) => `[${u.speaker} (${u.role === "unknown" ? "role unclear" : u.role})] ${u.text}`;
-  const out = localOnly || c.local_only || technicalQuestion ? null : await ask({
-    schema: LiveAnalysis,
-    tier: "live",
-    effort: "low", // latency matters more than depth here
-    maxTokens: 4000,
-    prompt: `<knowledge_base>
-${JSON.stringify(kb)}
-</knowledge_base>
-${websiteContext(c, 1)}
-<conversation_so_far>
-${earlier.slice(-40).map(fmt).join("\n") || "(start of call)"}
-</conversation_so_far>
-<new_utterances>
-${newUtterances.map(fmt).join("\n")}
-</new_utterances>
-<suggestions_already_shown>
-${recentSuggestions.map((s) => `- ${s.title}`).join("\n") || "(none)"}
-</suggestions_already_shown>
+const LIVE_TIMEOUT_MS = { gemini: 8000, claude: 15000 };
 
-Client: ${c.company || c.name}. Analyse ONLY the new utterances, in the context of the conversation and knowledge base.
-- signals: pain points, objections, buying signals, requirements, client questions and risks voiced by the CLIENT
-  (not the rep). Quote their exact words. Return an empty list if nothing new.
-  Do not attribute a signal to a speaker whose role is unclear.
-  Ignore filler, false starts and garbled fragments; never infer a signal from text that does not make sense.
-- Return one suggestion for a substantive new client question or a newly disclosed pain point when the rep can
-  respond usefully now. Resolve short follow-ups against the recent dialogue. For a pain point, ask about the
-  impact, frequency, current workaround or desired outcome, whichever the client has yet to explain.
-  Use their own terms. Skip filler and points already addressed.
-- For technical questions, offer a clarifying question or a commitment to verify. Do not state any
-  product, integration, security or compliance fact based on the brief, website, or transcript.
-- Use the client's website only to tailor a clarifying question or next step when relevant to what the client just said.
-- sentiment and deal_temperature for the call so far.`,
-  });
-  if (out) return withSource({ ...out, engine: engine("live") });
-  const r = offline.analyzeLive({ newUtterances, alreadySeen, coachingTopics: localOnly ? c.coaching_topics : undefined,
-    grounded: localOnly, client: localOnly ? undefined : c });
-  return withSource({ ...r, ...offline.sentimentFrom(r.signals), engine: "offline", partialSentiment: true });
+/** The model available for live cues, or null when only rules can run. */
+export function cueModel() {
+  const current = pickProvider();
+  if (!current) return null;
+  const name = current.name("live");
+  return { name, timeoutMs: name.startsWith("claude") ? LIVE_TIMEOUT_MS.claude : LIVE_TIMEOUT_MS.gemini };
+}
+
+/** One live analysis pass. Unlike ask(), errors reach the caller so the interface can report them. */
+export async function analyzeCue(input, signal) {
+  const current = pickProvider();
+  if (!current) return null;
+  try {
+    return await current.generate({ system: CUE_SYSTEM, schema: CueAnalysis, prompt: buildPrompt(input), tier: "live",
+      effort: "low", // latency matters more than depth here
+      maxTokens: 4000, signal });
+  } catch (error) {
+    // Pass on only the status and the provider's redacted description.
+    throw Object.assign(new Error(current.describeError(error)), { status: error.status, name: error.name });
+  }
 }
 
 // ---------- Post call

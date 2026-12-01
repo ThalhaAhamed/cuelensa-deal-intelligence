@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Turn Client Lens into a proactive copilot: call memory, typed cues with priority, tracked concerns and missing information, talk coaching, competitor and expansion cues, and a deadline with rule-based fallback for live analysis.
+- Check AI wording for unsupported prices, claims and quotes before showing it.
+- Add a call map, a presenter picker, and open items in reports.
+- Choose Gemini live cue speed in Settings. Live cues now default to Flash-Lite.
+- Show approved answers and waiting cues in full on the browser cue overlay, and put the latest cue on top.
+- Keep a call open with a warning when the transcript goes quiet while the bot is still in the meeting.
+- Block more unsupported product claims, answer retention and offline questions from approved sources, and stop repeated cues.
+- Transcribe meetings as English by default. Set `MIA_TRANSCRIPT_LANGUAGE=auto` to detect the language.
+
 - Rename the application to Cuelensa and make the browser workspace the primary setup.
 - Add Prepare, Live Call, Reports, Settings, and a compact, sourced Client Lens overlay.
 - Replace browser audio capture with a Meeting Bot + Client Lens preset that starts live coaching from the bot transcript.

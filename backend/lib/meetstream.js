@@ -21,7 +21,8 @@ async function call(method, path, body) {
   const text = await res.text();
   let json;
   try { json = JSON.parse(text); } catch { json = { raw: text }; }
-  if (!res.ok) throw new Error(`MeetStream rejected the request (HTTP ${res.status}). Check your credentials, meeting link and MeetStream settings.`);
+  if (!res.ok) throw Object.assign(new Error(`MeetStream rejected the request (HTTP ${res.status}). Check your credentials, meeting link and MeetStream settings.`),
+    { status: res.status });
   return json;
 }
 
@@ -38,6 +39,24 @@ function eventTime(value) {
 // Client Lens matches technical questions on the interim text; only final results enter the transcript.
 export const transcriptMode = () => process.env.MIA_MEETSTREAM_TRANSCRIPT_MODE === "sentence" ? "sentence" : "raw";
 
+// English unless MIA_TRANSCRIPT_LANGUAGE says otherwise ("auto" restores language detection).
+const transcriptLanguage = () => process.env.MIA_TRANSCRIPT_LANGUAGE || "en";
+
+/**
+ * Pass the live transcript config to `send`. MeetStream documents `language` for its engine but shows no
+ * live-transcript example with it, so a request refused with 400 is repeated without it.
+ */
+export async function withLiveLanguage(mode, send) {
+  const config = (extra) => ({ transcript: { provider: { meetstream_streaming: { transcription_mode: mode, ...extra } } } });
+  try { return await send(config({ language: transcriptLanguage() })); }
+  catch (e) {
+    if (e.status !== 400) throw e;
+    const out = await send(config({}));
+    console.warn("[meetstream] The live transcript was accepted only without a language, so it uses automatic detection.");
+    return out;
+  }
+}
+
 /** Create a bot with live transcription streamed to our webhook, and lifecycle events to callbackUrl. */
 export async function createBot({ meetingLink, webhookUrl, callbackUrl, meetingId, botName = "MIA Notetaker" }) {
   if (!key()) throw new Error("MEETSTREAM_API_KEY is not set");
@@ -48,13 +67,19 @@ export async function createBot({ meetingLink, webhookUrl, callbackUrl, meetingI
     video_required: false,
     callback_url: callbackUrl,
     live_transcription_required: { webhook_url: webhookUrl },
-    recording_config: {
-      transcript: { provider: { meetstream_streaming: { transcription_mode: transcriptMode() } } },
-    },
     custom_attributes: { mia_meeting_id: meetingId },
   };
-  const out = await call("POST", "/bots/create_bot", body);
+  const out = await withLiveLanguage(transcriptMode(), (recording_config) => call("POST", "/bots/create_bot", { ...body, recording_config }));
   return { botId: out.bot_id || out.id, raw: out };
+}
+
+/** "active" while the bot is joining or in the meeting, "gone" once MeetStream says otherwise, "unknown" if unreachable. */
+export async function botState(botId) {
+  try {
+    const { status } = await call("GET", `/bots/${encodeURIComponent(botId)}/status`);
+    if (!status) return "unknown";
+    return /^(joining|inwaitingroom|inmeeting|recording|recordingpermissionallowed)$/i.test(status) ? "active" : "gone";
+  } catch { return "unknown"; }
 }
 
 export async function removeBot(botId) {
@@ -115,7 +140,7 @@ export async function recoverTranscript(botId, { signal, audioFinalized }) {
   const dispatchDeadline = Date.now() + 30_000;
   let transcriptId;
   while (!transcriptId) {
-    const response = await request("POST", path, { provider: { meetstream: {} } }, timeout);
+    const response = await request("POST", path, { provider: { meetstream: { language: transcriptLanguage() } } }, timeout);
     if (response.ok) {
       transcriptId = (await response.json()).transcript_id;
       if (typeof transcriptId !== "string" || !transcriptId) throw new Error("MeetStream returned no transcript ID.");

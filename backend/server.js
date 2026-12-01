@@ -439,10 +439,21 @@ app.patch("/api/sessions/:id/lens", (req, res) => {
 });
 
 app.post("/api/sessions/:id/suggestions/:sid", (req, res) => {
-  const s = getSession(req.params.id);
-  const sug = s?.suggestions.find((x) => x.id === req.params.sid);
-  if (sug) sug.status = req.body?.status || "used";
-  res.json({ ok: Boolean(sug) });
+  const status = req.body?.status || "used";
+  if (!["used", "dismissed"].includes(status)) return res.status(400).json({ error: "Mark a cue as used or dismissed." });
+  const cue = getSession(req.params.id)?.setCueStatus(req.params.sid, status);
+  res.json({ ok: Boolean(cue) });
+});
+
+// Which speaker is the presenter? Coaching and objection tracking depend on it.
+app.patch("/api/sessions/:id/speakers", (req, res) => {
+  const session = getSession(req.params.id);
+  if (session?.status !== "live") return res.status(404).json({ error: "Active call not found." });
+  const { repSpeaker } = req.body || {};
+  if (typeof repSpeaker !== "string" || !repSpeaker.trim() || !session.setRepSpeaker(repSpeaker)) {
+    return res.status(400).json({ error: "Choose someone who has spoken on this call." });
+  }
+  res.json({ ok: true });
 });
 
 app.post("/api/sessions/:id/end", wrap(async (req, res) => {
@@ -509,7 +520,8 @@ app.post("/webhooks/meetstream/transcript", (req, res) => {
   res.sendStatus(200); // acknowledge fast; MeetStream sends several POSTs per phrase
   const ev = meetstream.parseTranscriptEvent(req.body);
   const s = ev && sessionFor(ev);
-  if (!s || ev.botId !== s.captureBotId) return;
+  if (!s) return;
+  if (ev.botId !== s.captureBotId) { s.heard.otherBot++; return; }
   if (ev.partial) s.previewQuestion(ev.utterance);
   else s.addUtterance(ev.utterance, ev.deliveryKey);
 });
@@ -602,7 +614,7 @@ wss.on("connection", (ws, req) => {
   const s = getSession(id);
   if (!s) return ws.close(4404, "session not found");
   s.listeners.add(ws);
-  ws.send(JSON.stringify({ type: "hello", data: { transcript: s.transcript, signals: s.signals, suggestions: s.suggestions, bot: s.botStatus || null, status: s.status, lensEnabled: s.lensEnabled, lensCue: s.lensCue } }));
+  ws.send(JSON.stringify({ type: "hello", data: s.hello() }));
   if (s.meeting) ws.send(JSON.stringify({ type: "ended", data: s.meeting }));
   else if (s.status === "ended") ws.send(JSON.stringify({ type: "cancelled", data: s.botStatus }));
   ws.on("close", () => s.listeners.delete(ws));

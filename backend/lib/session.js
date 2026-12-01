@@ -1,25 +1,24 @@
 // Live meeting sessions: collect utterances from any source, run throttled analysis, push events to the UI.
-import { analyzeLive, generateReport, updateProfile } from "./ai.js";
-import { getClient, saveMeeting, newId } from "./store.js";
-import { recoverTranscript, removeBot } from "./meetstream.js";
+import { analyzeCue, cueModel, generateReport, updateProfile } from "./ai.js";
+import { getClient, listMeetings, saveMeeting, newId } from "./store.js";
+import { botState, recoverTranscript, removeBot } from "./meetstream.js";
 import { websiteRevision } from "./website-index.js";
-import { findTechnicalSource, latestClientQuestion, normalizeTechnicalTerms } from "./technical-sources.js";
+import { latestClientQuestion } from "./technical-sources.js";
+import { CueEngine } from "./cue/engine.js";
+import { docsMcpSettings } from "./settings.js";
+import { searchDocs } from "./docs-mcp.js";
 
 const sessions = new Map(); // meetingId -> Session
 const botIndex = new Map(); // meetstream bot_id -> meetingId
 
-const MIN_NEW = Number(process.env.MIA_ANALYZE_EVERY || 2); // substantive client utterances per analysis pass
-const MAX_WAIT_MS = 7000; // analyse anyway after this long if anything substantive is pending
 // Live transcribers send sentence fragments ("Yeah", "So on the project"). Fragments from the same speaker that
 // arrive within STITCH_MS are joined into one utterance before analysis.
 const STITCH_MS = Number(process.env.MIA_STITCH_MS || 1800);
 const STITCH_MAX_WORDS = 40;
 const QUESTION_HOLD_MS = 300;
-const ANSWER_REPEAT_MS = 20000;
-// Pop-up budget: after a suggestion, wait COOLDOWN_MS before the next (high-priority ones after half of it).
-const COOLDOWN_MS = Number(process.env.MIA_SUGGESTION_COOLDOWN_MS || 25000);
-// MeetStream doesn't always report the meeting ending (for example if someone stays in the room). After this much
-// silence following the first speech, MIA removes the bot and builds the report itself. 0 disables it.
+const STITCH_SENTENCE_MS = Math.min(STITCH_MS, 700); // a long, finished sentence waits less
+// After this long without any transcript following the first speech, MIA asks MeetStream whether the bot is still in
+// the meeting. If it is, the call stays open with a warning; if not, MIA ends it and builds the report. 0 disables it.
 const IDLE_END_MS = Number(process.env.MIA_IDLE_END_MS ?? 180000);
 
 const FILLER = /^(uh+|um+|mm+|mhm+|hmm+|ah+|oh+|yeah|yes|yep|no|nope|ok(ay)?|right|sure|so|and|but|i|just|well|like|cool|great|good|thanks?( you)?|got it)$/i;
@@ -30,9 +29,6 @@ export function isSubstantive(text) {
   if (w.length >= 4) return true;
   return w.length >= 2 && !w.every((x) => FILLER.test(x));
 }
-const norm = (s) => s.toLowerCase().replace(/[^a-z0-9 ]/g, "").trim();
-const questionKey = (text) => norm(normalizeTechnicalTerms(text || "")
-  .replace(/^(?:(?:sure|so|okay|right|yes)[,.!\s]+)+/i, "")).replace(/\s+/g, " ");
 
 class Session {
   constructor({ client, kb, repName, source, meetCode, lensEnabled = true }) {
@@ -42,41 +38,84 @@ class Session {
     this.repName = (repName || "").trim().toLowerCase();
     this.source = source;
     this.meetCode = meetCode;
+    this.repSpeaker = null; // exact speaker label, once the presenter picks it
     this.transcript = [];
-    this.signals = [];
-    this.suggestions = [];
-    this.pending = [];
-    this.alreadySeen = new Set();
     this.liveDeliveries = new Set();
     this.speakers = new Map();
     this.speakerLabels = new Set();
     this.listeners = new Set();
-    this.analysis = null;
-    this.timer = null;
     this.status = "live";
     this.started_at = new Date().toISOString();
     this.sentiment = "neutral";
     this.deal_temperature = 50;
     this.lensEnabled = lensEnabled;
-    this.lensRevision = 0;
     this.lensCue = null;
     this.hold = null; // fragment being stitched
-    this.documents = client.documents || []; // refreshed on each analysis; used to answer from interim text
-    this.lastSuggestionAt = 0;
-    this.lastSourceCueAt = 0;
-    this.droppedSuggestions = 0;
+    this.meetingsHistory = null;
+    this.heard = { final: 0, interim: 0, duplicate: 0, otherBot: 0 }; // webhook events, to explain a stalled transcript
+    this.engine = new CueEngine({
+      client, kb, newId,
+      emit: (type, data) => {
+        if (type === "intel") this.lensCue = data.primary_id;
+        if (type === "suggestion") this.lensCue = data.id;
+        if (type === "pulse") Object.assign(this, { sentiment: data.sentiment, deal_temperature: data.deal_temperature });
+        this.emit(type, data);
+      },
+      // With no provider key the engine runs on rules alone.
+      model: { analyze: analyzeCue, available: () => Boolean(cueModel()), get name() { return cueModel()?.name; },
+        get timeoutMs() { return cueModel()?.timeoutMs; } },
+      searchDocs: (query) => {
+        const { url, tool } = docsMcpSettings();
+        return url && tool ? searchDocs(query) : { excerpts: "" };
+      },
+    });
+    this.engine.setEnabled(lensEnabled);
+    this.queue = this.refresh(); // keeps lines in order while client data loads
   }
+
+  get signals() { return this.engine.signals; }
+  get suggestions() { return this.engine.gate.cues; }
 
   emit(type, data) {
     const msg = JSON.stringify({ type, data });
     for (const ws of this.listeners) if (ws.readyState === 1) ws.send(msg);
   }
 
-  roleOf(speaker) {
+  hello() {
+    return { transcript: this.transcript, signals: this.signals, suggestions: this.suggestions, bot: this.botStatus || null,
+      status: this.status, lensEnabled: this.lensEnabled, lensCue: this.lensCue, intel: this.engine.intel(), speakers: this.speakerList() };
+  }
+
+  speakerList() {
+    const found = new Map();
+    for (const line of this.transcript) if (line.role !== "agent") found.set(line.speaker, line.role);
+    return [...found].map(([name, role]) => ({ name, role }));
+  }
+
+  /** Tell the call which speaker is the presenter, then re-read the conversation. */
+  setRepSpeaker(label) {
+    const wanted = label.trim().toLowerCase();
+    if (!this.transcript.some((line) => line.speaker.toLowerCase() === wanted && line.role !== "agent")) return false;
+    this.repSpeaker = wanted;
+    this.queue = this.queue.then(() => {
+      // Update lines in place: the transcript keeps its identity for anything already holding it.
+      for (const line of this.transcript) {
+        if (line.role === "agent") continue;
+        line.role = line.speaker.toLowerCase() === wanted ? "rep" : line.role === "unknown" || this.source === "mia" ? "unknown" : "client";
+      }
+      this.engine.rebuild(this.transcript);
+      this.emit("roles", { transcript: this.transcript, signals: this.signals, speakers: this.speakerList() });
+    }).catch((error) => console.error("Could not update the presenter:", error.message));
+    return true;
+  }
+
+  roleOf(speaker, label = speaker) {
     const s = (speaker || "").trim().toLowerCase();
     const agent = this.agentName?.trim().toLowerCase();
     if (agent && (s === agent || s === `${agent} (ai assistant)`)) return "agent";
-    if (s && this.repName && (s.includes(this.repName) || this.repName.includes(s))) return "rep";
+    if (this.repSpeaker !== null) {
+      if ((label || "").toLowerCase() === this.repSpeaker) return "rep";
+    } else if (s && this.repName && (s.includes(this.repName) || this.repName.includes(s))) return "rep";
     if (this.source === "mia" && s !== this.client.name?.trim().toLowerCase()) return "unknown";
     return "client";
   }
@@ -98,16 +137,19 @@ class Session {
   makeUtterance({ speaker, speakerId, text, role, ts, recording_time }) {
     const identity = this.identifySpeaker(speaker, speakerId);
     return { speaker: identity.label, ...(speakerId !== undefined && { speakerId }),
-      role: role || this.roleOf(identity.name), text, ts, ...(recording_time !== undefined && { recording_time }) };
+      role: role || this.roleOf(identity.name, identity.label), text, ts, ...(recording_time !== undefined && { recording_time }) };
   }
 
   addUtterance({ text, ts = Date.now(), ...details }, deliveryKey) {
     text = (text || "").trim();
     if (!text || this.status === "ended" || this.transcriptClosed) return;
-    if (deliveryKey && this.liveDeliveries.has(deliveryKey)) return;
+    if (deliveryKey && this.liveDeliveries.has(deliveryKey)) { this.heard.duplicate++; return; }
     if (deliveryKey) this.liveDeliveries.add(deliveryKey);
+    this.heard.final++;
+    this.stillHearing();
     this.recoveryController?.abort();
     const u = this.makeUtterance({ ...details, text, ts });
+    u.received_at = Date.now(); // latency is measured from arrival; `ts` is the event time and can lag
     const h = this.hold;
     const sameSpeaker = h && (h.speakerId !== undefined || u.speakerId !== undefined
       ? h.speakerId === u.speakerId : h.speaker === u.speaker);
@@ -116,6 +158,7 @@ class Session {
       h.ts = Math.min(h.ts, u.ts);
       h.speaker = u.speaker;
       h.role = u.role;
+      h.received_at = u.received_at;
     } else {
       this.flushHold();
       this.hold = u;
@@ -123,7 +166,8 @@ class Session {
     clearTimeout(this.holdTimer);
     // A finished technical question shouldn't wait for more fragments: its sourced answer is needed now.
     const asking = this.hold.role === "client" && this.asksTechnical([this.hold], this.transcript.slice(-5));
-    this.holdTimer = setTimeout(() => this.flushHold(), asking ? QUESTION_HOLD_MS : STITCH_MS);
+    const finished = /[.?!]$/.test(this.hold.text) && words(this.hold.text).length >= 8;
+    this.holdTimer = setTimeout(() => this.flushHold(), asking ? QUESTION_HOLD_MS : finished ? STITCH_SENTENCE_MS : STITCH_MS);
   }
 
   asksTechnical(lines, recent) {
@@ -137,17 +181,45 @@ class Session {
     if (h) this.commit(h);
   }
 
-  /** For bot sessions: end the call after IDLE_END_MS without speech (counted from the first utterance). */
+  /** Interim and final results both show the transcript is still arriving. */
+  stillHearing() {
+    this.lastSpeechAt = Date.now();
+    if (!this.warnedQuiet) return;
+    this.warnedQuiet = false;
+    this.botStatus = { event: "mia.listening", label: "Bot listening" };
+    this.emit("bot", this.botStatus);
+  }
+
+  /** For bot sessions: watch for a transcript that stops arriving (counted from the first utterance). */
   watchIdle() {
     if (!this.botId || !IDLE_END_MS || this.idleTimer) return;
     this.idleTimer = setInterval(() => {
-      if (this.status !== "live") return clearInterval(this.idleTimer);
-      if (!this.lastSpeechAt || Date.now() - this.lastSpeechAt < IDLE_END_MS) return;
-      clearInterval(this.idleTimer);
-      const span = IDLE_END_MS >= 60000 ? `${Math.round(IDLE_END_MS / 60000)} min` : `${Math.round(IDLE_END_MS / 1000)} s`;
-      this.emit("bot", { event: "mia.idle", label: `No speech for ${span} - ending call`, message: "" });
-      this.end().catch((e) => console.error("[mia] idle auto-end failed:", e));
+      this.checkIdle().catch((e) => console.error("[mia] idle check failed:", e.message));
     }, Math.min(15000, IDLE_END_MS / 4));
+  }
+
+  async checkIdle() {
+    if (this.status !== "live") return clearInterval(this.idleTimer);
+    const quietSince = this.lastSpeechAt;
+    if (this.checkingIdle || !quietSince || Date.now() - quietSince < IDLE_END_MS) return;
+    this.checkingIdle = true;
+    const state = await botState(this.captureBotId).finally(() => { this.checkingIdle = false; });
+    if (this.status !== "live" || this.lastSpeechAt !== quietSince) return;
+    this.statusFailures = state === "unknown" ? (this.statusFailures || 0) + 1 : 0;
+    const span = IDLE_END_MS >= 60000 ? `${Math.round(IDLE_END_MS / 60000)} min` : `${Math.round(IDLE_END_MS / 1000)} s`;
+    // One failed status check is not proof the meeting is over.
+    if (state === "active" || (state === "unknown" && this.statusFailures < 3)) {
+      if (this.warnedQuiet) return;
+      this.warnedQuiet = true;
+      console.warn(`[mia] no transcript for ${span}; bot ${state}; webhook events ${JSON.stringify(this.heard)}`);
+      this.botStatus = { event: "mia.quiet", label: `No transcript for ${span}. The call is still open`,
+        message: "If people are talking, transcription has stalled. End the call when you are done.", failed: true };
+      this.emit("bot", this.botStatus);
+      return;
+    }
+    clearInterval(this.idleTimer);
+    this.emit("bot", { event: "mia.idle", label: `No transcript for ${span} and the bot has left - ending call`, message: "" });
+    await this.end();
   }
 
   removeBots() {
@@ -170,7 +242,7 @@ class Session {
     this.status = "ended";
     clearInterval(this.idleTimer);
     clearTimeout(this.holdTimer);
-    clearTimeout(this.timer);
+    this.engine.dispose();
     this.release();
   }
 
@@ -179,67 +251,49 @@ class Session {
     setTimeout(() => sessions.delete(this.id), 10 * 60 * 1000).unref();
   }
 
-  commit(u) {
+  commit({ received_at, ...u }) {
     this.lastSpeechAt = Date.now();
     u = { id: this.transcript.length + 1, ...u, substantive: isSubstantive(u.text) };
     this.transcript.push(u);
     this.emit("utterance", u);
-    if (this.lensEnabled && this.status === "live") {
-      this.pending.push(u);
-      this.schedule();
+    if (!this.announced?.has(u.speaker)) {
+      (this.announced ||= new Set()).add(u.speaker);
+      this.emit("speakers", this.speakerList());
     }
+    // Lines recovered after the call, or heard with Client Lens off, update memory without raising cues.
+    const live = this.lensEnabled && this.status === "live";
+    this.queue = this.queue.then(async () => {
+      if (live) await this.refresh();
+      if (this.status === "ended") return;
+      // Read the stored line: the presenter may have been identified since it arrived.
+      this.engine.observe({ ...this.transcript[u.id - 1], received_at }, { silent: !live });
+    }).catch((error) => console.error("Live Client Lens failed on a transcript line:", error.message));
   }
 
   setLens(enabled) {
     if (this.lensEnabled === enabled) return;
     this.lensEnabled = enabled;
-    this.lensRevision++;
     this.lensCue = null;
-    this.lastSuggestionAt = this.lastSourceCueAt = 0;
-    if (!enabled) {
-      clearTimeout(this.timer);
-      this.pending = [];
-    }
+    this.engine.setEnabled(enabled);
     this.emit("lens", enabled);
+    if (enabled) this.emit("intel", this.engine.intel());
   }
 
-  schedule() {
-    const substantive = this.pending.filter((u) => u.role === "client" && u.substantive).length;
-    const earlier = this.transcript.slice(0, this.transcript.length - this.pending.length).slice(-5);
-    if (substantive >= MIN_NEW || (substantive && this.asksTechnical(this.pending, earlier))) return this.analyze();
-    clearTimeout(this.timer);
-    if (this.pending.some((u) => u.substantive)) this.timer = setTimeout(() => this.analyze(), MAX_WAIT_MS);
+  setCueStatus(id, status) {
+    return this.engine.setStatus(id, status);
   }
 
-  /** Refresh sourced answers for distinct questions. Keep unsolicited coaching on a cooldown. */
-  admitSuggestion(s) {
-    const now = Date.now();
-    const sourced = Boolean(s.sources?.length);
-    const since = now - (sourced ? this.lastSourceCueAt : this.lastSuggestionAt);
-    const wait = s.priority === "high" ? COOLDOWN_MS / 2 : COOLDOWN_MS;
-    const answering = Boolean(s.why) && (s.technical || (sourced && s.kind === "solution"));
-    // A question answered from interim text arrives again as it grows and as its final result: show it once.
-    const p = this.previewed;
-    const previewed = answering && p && now - p.at < ANSWER_REPEAT_MS && p.text === norm(s.text) &&
-      questionKey(s.why).includes(p.key);
-    const dup = previewed || (answering
-      ? this.suggestions.some((x) => x.id === this.lensCue &&
-          questionKey(x.why) === questionKey(s.why) && norm(x.text) === norm(s.text))
-      : this.suggestions.some((x) => ((!sourced || !x.sources?.length) && norm(x.title) === norm(s.title)) ||
-          norm(x.text) === norm(s.text)));
-    if (dup || (!answering && since < wait)) { this.droppedSuggestions++; return false; }
-    if (!answering) this.lastSuggestionAt = now;
-    if (sourced) this.lastSourceCueAt = now;
-    return true;
-  }
-
-  show(s) {
-    if (!this.admitSuggestion(s)) return false;
-    const sug = { ...s, id: newId("sug"), at: Date.now(), status: "new" };
-    this.suggestions.push(sug);
-    this.lensCue = sug.id;
-    this.emit("suggestion", sug);
-    return true;
+  /** Re-read the client so approvals, new research and follow-ups made during the call are used. */
+  async refresh() {
+    try {
+      const fresh = await getClient(this.client.id);
+      this.meetingsHistory ||= (await listMeetings(this.client.id)).filter((meeting) => meeting.id !== this.id);
+      const { c, kb } = this.researchContext(fresh);
+      this.engine.refresh({ client: { ...c, documents: fresh?.documents || [], commitments: fresh?.commitments || c.commitments },
+        kb, meetings: this.meetingsHistory });
+    } catch (error) {
+      console.error("Live Client Lens could not refresh client context:", error.message);
+    }
   }
 
   /**
@@ -248,60 +302,11 @@ class Session {
    */
   previewQuestion({ text, ts = Date.now(), ...details }) {
     text = (text || "").trim();
-    if (!text || !this.lensEnabled || this.status !== "live" || this.transcriptClosed) return false;
-    const line = this.makeUtterance({ ...details, text, ts });
-    const recent = this.transcript.slice(-5);
-    const target = latestClientQuestion([line], recent, { interim: true });
-    const answer = target && findTechnicalSource({ documents: this.documents }, [line], recent, target);
-    if (!answer) return false;
-    const shown = this.show({ kind: "solution", title: "Technical source available", text: answer.sources[0].quote,
-      why: answer.question, priority: "high", sources: answer.sources });
-    if (shown) this.previewed = { key: questionKey(answer.question), text: norm(answer.sources[0].quote), at: Date.now() };
-    return shown;
-  }
-
-  analyze() {
-    clearTimeout(this.timer);
-    if (this.analysis) return this.analysis;
-    if (!this.lensEnabled || !this.pending.length) return;
-    if (!this.pending.some((u) => u.substantive)) { this.pending = []; return; } // only filler: nothing to analyse
-    const batch = this.pending.splice(0);
-    this.analysis = this.runAnalysis(batch);
-    return this.analysis;
-  }
-
-  async runAnalysis(batch) {
-    const revision = this.lensRevision;
-    const seen = new Set(this.alreadySeen);
-    this.emit("analyzing", true);
-    try {
-      const fresh = await getClient(this.client.id);
-      if (fresh?.documents) this.documents = fresh.documents;
-      const { c, kb } = this.researchContext(fresh);
-      const r = await analyzeLive({
-        c: { ...c, documents: fresh?.documents || [] },
-        kb, transcript: this.transcript, newUtterances: batch,
-        recentSuggestions: this.suggestions.slice(-12), alreadySeen: seen,
-      });
-      if (revision !== this.lensRevision || this.status === "ended") return;
-      this.alreadySeen = seen;
-      for (const s of r.signals || []) {
-        const sig = { ...s, id: newId("sig"), at: Date.now() };
-        this.signals.push(sig);
-        this.emit("signal", sig);
-      }
-      const ranked = [...(r.suggestions || [])].sort((a, b) => (a.priority === "high" ? -1 : 0) - (b.priority === "high" ? -1 : 0));
-      for (const s of ranked) this.show(s);
-      this.sentiment = r.sentiment || this.sentiment;
-      this.deal_temperature = r.deal_temperature ?? this.deal_temperature;
-      this.emit("pulse", { sentiment: this.sentiment, deal_temperature: this.deal_temperature, engine: r.engine });
-    } catch (error) {
-      console.error("Live Client Lens analysis failed:", error.message);
-    } finally {
-      this.analysis = null;
-      this.emit("analyzing", false);
-      if (this.status === "live" && this.pending.length) this.schedule();
-    }
+    if (!text || this.status !== "live" || this.transcriptClosed) return false;
+    this.heard.interim++;
+    this.stillHearing();
+    if (!this.lensEnabled) return false;
+    return this.engine.preview(this.makeUtterance({ ...details, text, ts }));
   }
 
   researchContext(fresh) {
@@ -318,6 +323,7 @@ class Session {
       this.ending = null;
       this.transcriptClosed = false;
       this.status = "live";
+      this.engine.setEnabled(this.lensEnabled);
       this.emit("status", "live");
       throw error;
     });
@@ -347,6 +353,7 @@ class Session {
       }
     }
     this.transcriptClosed = true;
+    console.log(`[mia] call ${this.id} ending: webhook events ${JSON.stringify(this.heard)}`);
     if (discardIfEmpty && !this.transcript.length) {
       const label = this.noCapturedAudio || "MeetStream did not return a transcript";
       this.botStatus = { ...this.botStatus, label };
@@ -354,8 +361,9 @@ class Session {
       this.emit("cancelled", this.botStatus);
       return null;
     }
-    await this.analysis;
-    await this.analyze();
+    await this.queue;
+    await this.engine.flush(); // bounded by the model deadline
+    this.engine.stopTimers();
     const { c, kb } = this.researchContext(await getClient(this.client.id));
     const { report, engine, reportTranscript, reportSignals } = await generateReport({ c, kb, transcript: this.transcript, signals: this.signals });
 
@@ -367,10 +375,11 @@ class Session {
       id: this.id, client_id: this.client.id, source: this.source, started_at: this.started_at,
       ended_at: endedAt, transcript: reportTranscript, signals: reportSignals,
       ...(this.transcriptSource && { transcript_source: this.transcriptSource }),
-      suggestions: this.suggestions, suppressed_suggestions: this.droppedSuggestions,
+      suggestions: this.suggestions, suppressed_suggestions: this.engine.gate.suppressedCount, call_state: this.engine.snapshot(),
       kb, report, report_engine: engine, profile_after: profile,
     });
     this.status = "ended";
+    this.engine.dispose();
     this.emit("ended", this.meeting);
     clearInterval(this.idleTimer);
     this.release();

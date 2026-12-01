@@ -11,7 +11,7 @@ export function createClaude(apiKey) {
 
   return {
     name: (tier) => `claude (${tier === "live" ? LIVE_MODEL : MODEL})`,
-    async generate({ system, schema, prompt, effort = "medium", tier = "deep", maxTokens = 16000 }) {
+    async generate({ system, schema, prompt, effort = "medium", tier = "deep", maxTokens = 16000, signal }) {
       const res = await client.beta.messages.parse({
         model: tier === "live" ? LIVE_MODEL : MODEL,
         max_tokens: maxTokens,
@@ -20,7 +20,7 @@ export function createClaude(apiKey) {
         system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
         output_config: { effort, format: betaZodOutputFormat(schema) },
         messages: [{ role: "user", content: prompt }],
-      });
+      }, signal ? { signal, maxRetries: 0 } : undefined); // a live request that needs retrying is already too late
       if (res.stop_reason === "refusal") {
         console.warn("[mia] Claude declined:", res.stop_details?.category);
         return null;
