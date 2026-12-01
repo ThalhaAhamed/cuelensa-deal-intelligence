@@ -154,7 +154,9 @@ test("live cues over the server: speed, memory, handled cues, reconnect and mode
   // 7. Docs search is down: cues are unaffected.
   await speak("Dana Cruz", "Do you support SAML single sign-on for our staff?");
   await dashboard.waitFor((message) => message.type === "suggestion" && /SAML/.test(message.data.what), "technical cue");
-  assert.ok(docsRequests >= 1);
+  // The lookup runs in the background, so the cue can arrive before the request reaches the stand-in.
+  for (const end = Date.now() + 6_000; !docsRequests && Date.now() < end;) await delay(10);
+  assert.ok(docsRequests >= 1, "the product docs lookup was attempted");
 
   // 8. Model failures are reported and rules keep cueing.
   const degraded = (pattern) => (message) => message.type === "intel" && message.data.ai.mode === "degraded" && pattern.test(message.data.ai.detail);
