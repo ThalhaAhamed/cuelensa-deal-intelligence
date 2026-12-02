@@ -10,6 +10,17 @@
 
 The probe scripts are not part of the repository. Numbers below come from one machine and one run unless stated, so treat them as indicative.
 
+## Update after the follow-up review (2 December 2026)
+
+The sections below are the audit as written on 1 December and are kept as the record. Since then:
+
+- **Whole-repository review.** An automated review of the repository raised 23 major findings, about 43 minor ones and 2 architecture advisories. Each major finding was reproduced or confirmed in code before it was fixed. All are fixed, including the minor ones and both architecture items: bot removal is now retried until MeetStream confirms it, and the meeting assistant's tools have their own secret.
+- **Resolved from section 5.** R6 (one secret for webhooks and assistant tools) and R12 (documents deleted by position). R4 (the assistant's search scope) is not addressed by this follow-up and stays open.
+- **Tests.** 115 tests: 114 passed, 1 skipped (the PostgreSQL test, which runs in CI), plus 4 browser tests. New regression tests were run against the old code; they fail there and pass now. CI on `main` passes all five jobs: tests on Ubuntu and Windows, PostgreSQL, container and secret scan. `npm audit` reports no vulnerabilities.
+- **Checked against real services.** PostgreSQL on Neon with `channel_binding=require` (the connection wait is now 15 seconds because a sleeping database can take longer than 5). The meeting assistant switching between two separate MeetStream accounts. The Windows Private Lens starting from an install folder with a non-English name.
+- **Checked in a real meeting.** The owner ran the meeting assistant in a Google Meet. It answered from the client record, which shows the tools and the new secret work. In that call the transcript was recovered after the call and no live transcript webhooks were counted, so R2 (live capture) is not closed. The Client Lens extension was also tried by the owner in Chrome; no results were recorded here.
+- **Still open.** R1 and R2 (high), R3, R4, R5, R7 to R11, and R13 to R18 are unchanged, and so are the deployment limits in section 9. The two live-call limits in section 8 are now only partly open: the assistant call ran once, with the basic rules and no AI key, so AI-written cues in a real meeting remain unchecked.
+
 ## 1. Executive summary
 
 **Score: 67 / 100.**
@@ -167,13 +178,13 @@ One Node.js process (`backend/server.js`) serves a plain-JavaScript workspace an
 | R4 | **High** (Meeting assistant only) | AI, data exposure | The assistant speaks where the client hears. Its search tool covers **every** uploaded document, approved or not, and the client notes. Called directly with a fictional client, a search for "price" returned an unapproved draft price and an internal discount note. Only the model's instructions stop it reading them out; in one spoken-question probe the model searched with a word that matched nothing, so that outcome was not observed. Anyone in the meeting can also make it log a follow-up into client memory, and it can say pain points, objections and stakeholders | Limit its search to approved documents and past meetings, exclude notes, and hold logged follow-ups for review. Until then, do not use the assistant for clients with internal material on file |
 | R3 | Medium | Security | The presenter is matched by display name, including partial matches. A guest with a similar name is treated as the presenter until corrected | Require an explicit speaker pick when more than one name matches |
 | R5 | Medium | Privacy | `/mia-tools/search_product_docs` forwards the assistant's query text to the external documentation service. Live cues send only generic terms | Apply the same term filter, or document the difference and allow it to be switched off |
-| R6 | Medium | Security | One secret is both the webhook token, sent in the URL, and the assistant tool bearer. A leaked proxy or tunnel log would grant tool access | Use two secrets and rotate them |
+| R6 | Medium | Security | **Resolved 2 December:** the assistant tools now use a separate secret derived from the callback secret. Before, one secret was both the webhook token, sent in the URL, and the assistant tool bearer | Rotate `MIA_WEBHOOK_SECRET` when it may have leaked |
 | R7 | Medium | Security | No rate limiting, including on the hosted password sign-in | Rate limit at the proxy |
 | R8 | Medium | Data integrity | Single-user design. `updateClient` serialises writes only within one process, so two instances on one PostgreSQL database can lose updates | Keep one instance; add row locking before ever running more |
 | R9 | Medium | Privacy | A single report or transcript cannot be deleted, only a whole client. There is no retention setting. MeetStream recordings are kept separately | Add report deletion and retention controls |
 | R10 | Medium | AI accuracy | Live wording is checked by patterns, which can be passed by rephrasing: in both runs an approved "Compared with a competitor, our board shows…" reached the screen as "Unlike that competitor, our board shows…", which implies the competitor cannot. In reports only requirement quotes are checked against the transcript | Require quoted evidence for objections and buying signals; add an evaluation set |
 | R11 | Medium | AI evaluation | No repeatable evaluation in the repository; Claude was not tested | Keep a fictional case set and run it on model changes |
-| R12 | Low | Data integrity | Documents are deleted by list position, so a stale tab can delete the wrong one | Delete by document ID |
+| R12 | Low | Data integrity | **Resolved 2 December:** documents are deleted by ID. Before, a stale tab could delete the wrong one by list position | None |
 | R13 | Low | Security | Keys saved in Settings are stored unencrypted in the data directory; the file mode has no effect on Windows | Prefer environment secrets; protect the directory |
 | R14 | Low | Performance | PDF and DOCX parsing runs on the main thread; large or crafted files were not measured | Parse in a worker with a time limit |
 | R15 | Low | Operations | Health check only opens the port; no metrics or error tracking; base images pinned by tag; no tagged releases | Add a health endpoint, pin digests, publish releases |

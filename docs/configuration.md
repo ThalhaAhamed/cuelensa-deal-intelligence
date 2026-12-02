@@ -22,7 +22,7 @@ See the [HTTPS hosting guide](hosting.md) to configure the hosted stack or the [
 | --- | --- | --- |
 | `MIA_PROVIDER` | `auto` | Use `auto`, `gemini`, `claude`, `openai` or `xai` for cloud analysis. `auto` takes the first configured key in that order |
 | `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `XAI_API_KEY` | Unset | Enable the corresponding cloud analysis provider |
-| `MIA_AGENT_LLM_PROVIDER`, `MIA_AGENT_LLM_MODEL`, `MIA_AGENT_LLM_KEY_SOURCE` | Google, Gemini 2.5 Flash, user key | Control the separate MeetStream meeting assistant |
+| `MIA_AGENT_LLM_PROVIDER`, `MIA_AGENT_LLM_MODEL`, `MIA_AGENT_LLM_KEY_SOURCE` | Google, Gemini 2.5 Flash, user key | Control the separate MeetStream meeting assistant. With `MIA_AGENT_LLM_KEY_SOURCE=meetstream` (MeetStream's built-in key, OpenAI only) use a model MeetStream prices, such as `gpt-4o-mini`; `gpt-4o` is rejected. The default needs your own Gemini key in MeetStream Integrations |
 | `MIA_DOCS_MCP_URL`, `MIA_DOCS_MCP_TOOL` | Unset | Select a trusted documentation search endpoint and tool |
 | `MIA_DOCS_MCP_QUERY_FIELD` | `query` | Tool field that accepts the search text |
 | `MIA_DOCS_MCP_TOKEN` | Unset | Optional bearer token for documentation search |

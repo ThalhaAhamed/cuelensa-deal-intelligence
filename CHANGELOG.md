@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Document which assistant models MeetStream's built-in key accepts, and add a dated update to the audit report.
 - Retry removing a bot until MeetStream confirms it, warn when it cannot be confirmed, and try again at shutdown.
 - Give the meeting assistant's tools their own secret, derived from `MIA_WEBHOOK_SECRET`, so a leaked callback URL no longer unlocks client history. The next call updates the assistant configuration; a call already running keeps the old secret and loses its tools.
 - Wait up to 15 seconds for a PostgreSQL connection, so a sleeping hosted database can wake.
