@@ -13,6 +13,7 @@ import { unsupportedClaim, unsupportedFigure } from "../backend/lib/cue/verify.j
 import { latestClientQuestion, findTechnicalSource } from "../backend/lib/technical-sources.js";
 import { mergeProfile } from "../backend/lib/heuristic.js";
 import { trustedPeer } from "../backend/lib/local-access.js";
+import { toolSecret } from "../backend/lib/tool-secret.js";
 
 test("a claim must agree with its source on negation", () => {
   const verified = (text) => [{ trust: "verified", name: "guide", text }];
@@ -146,7 +147,7 @@ test("switching a client to local-only during a call stops cloud AI and the assi
   const say = (utterance) => call("POST", "/webhooks/meetstream/transcript?token=review-secret",
     { bot_id: listener.botId, speaker: "Dana Cruz", utterance, timestamp: new Date().toISOString() });
   const tool = (name) => call("POST", `/mia-tools/${name}`, { args: { query: "budget" } },
-    { Authorization: "Bearer review-secret", "X-Bot-Id": assistant.botId });
+    { Authorization: `Bearer ${toolSecret("review-secret")}`, "X-Bot-Id": assistant.botId });
   await say("We spend many hours on manual reporting every single week.");
   for (let i = 0; i < 100 && asked() < 2; i++) await delay(100);
   assert.ok(asked() >= 2, "the brief and a live pass reached the AI provider");

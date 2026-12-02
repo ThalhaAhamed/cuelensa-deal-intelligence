@@ -8,7 +8,7 @@ The API serves the bundled workspace. It is not versioned, so treat it as intern
 | --- | --- |
 | Workspace (`/api/*`, `/ws`, static files) | Loopback requests with a loopback `Host` and same origin. In hosted mode, only requests forwarded by the authenticating proxy. |
 | Webhooks (`/webhooks/meetstream/*`) | MeetStream, with the `token` query parameter. |
-| Assistant tools (`/mia-tools/*`) | The MeetStream assistant, with `Authorization: Bearer <webhook secret>` and the bot ID of a live assistant call. |
+| Assistant tools (`/mia-tools/*`) | The MeetStream assistant, with `Authorization: Bearer <assistant tool secret>` and the bot ID of a live assistant call. |
 
 Request bodies are JSON. The limit is 256 KB, and 30 MB for document uploads. Most errors return `{ "error": "message" }`, but a request that is not JSON gets a bare `415`, and the access guard can answer in plain text, so check `Content-Type` before parsing an error body. Common statuses are 400 (invalid input), 401 (bad callback secret), 403 (cross-origin), 404, 409 (conflicts with a live call or a changed record), 413, 415, 500 and 502 (an outside service failed).
 

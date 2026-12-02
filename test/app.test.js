@@ -8,6 +8,7 @@ import { spawn } from "node:child_process";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { WebSocket as Socket } from "ws";
+import { toolSecret } from "../backend/lib/tool-secret.js";
 
 test("meeting modes keep transcription and reports independent of Client Lens", { timeout: 20_000 }, async (t) => {
   const workspace = await fs.mkdtemp(path.join(os.tmpdir(), "call-coach-test-"));
@@ -273,10 +274,12 @@ test("meeting modes keep transcription and reports independent of Client Lens", 
   assert.equal(agentConfig.wake_word.enabled, true);
   assert.equal(bots[1].agent_config_id, "assistant-config");
   assert.ok(bots[2].live_transcription_required.webhook_url);
-  const ask = (bot) => post("/mia-tools/get_client_context", {}, { Authorization: "Bearer test-secret", "X-Bot-ID": bot });
+  const ask = (bot) => post("/mia-tools/get_client_context", {}, { Authorization: `Bearer ${toolSecret("test-secret")}`, "X-Bot-ID": bot });
   assert.equal((await ask(bots[1].id)).status, 200);
+  const withCallbackSecret = await post("/mia-tools/get_client_context", {}, { Authorization: "Bearer test-secret", "X-Bot-ID": bots[1].id });
+  assert.equal(withCallbackSecret.status, 401, "the callback secret does not unlock assistant tools");
   assert.equal((await ask(bots[2].id)).status, 404);
-  const askDocs = (bot) => post("/mia-tools/search_product_docs", { query: " SAML SSO " }, { Authorization: "Bearer test-secret", "X-Bot-ID": bot });
+  const askDocs = (bot) => post("/mia-tools/search_product_docs", { query: " SAML SSO " }, { Authorization: `Bearer ${toolSecret("test-secret")}`, "X-Bot-ID": bot });
   assert.equal((await askDocs(bots[2].id)).status, 404);
   assert.deepEqual(await (await askDocs(bots[1].id)).json(), { data: { excerpts: "The Enterprise plan supports SAML SSO." } });
   assert.deepEqual(docsQueries, [{ name: "search_docs", arguments: { keywords: "SAML SSO" } }]);

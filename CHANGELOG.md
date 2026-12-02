@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Retry removing a bot until MeetStream confirms it, warn when it cannot be confirmed, and try again at shutdown.
+- Give the meeting assistant's tools their own secret, derived from `MIA_WEBHOOK_SECRET`, so a leaked callback URL no longer unlocks client history. The next call updates the assistant configuration; a call already running keeps the old secret and loses its tools.
 - Wait up to 15 seconds for a PostgreSQL connection, so a sleeping hosted database can wake.
 - Read transcripts sentence by sentence: an unapproved budget, a reassurance beside a real concern, and a question without a question mark are no longer misread. Keep a requirement the client changed, and settle the concern the client named.
 - Show a sourced answer when the same question is answered from another document, drop held cues whose evidence went stale, stop an unrelated question counting as a probe, and let a gap that was never shown be raised again.

@@ -82,10 +82,15 @@ export async function botState(botId) {
   } catch (error) { return error.status === 404 ? "gone" : "unknown"; }
 }
 
+/** True once MeetStream has the bot removed (or no longer knows it), false if that could not be confirmed. */
 export async function removeBot(botId) {
-  if (!key() || !botId) return;
-  try { await call("GET", `/bots/${encodeURIComponent(botId)}/remove_bot`); }
-  catch (e) { console.warn("[meetstream] remove_bot failed:", e.message); }
+  if (!key() || !botId) return true;
+  try { await call("GET", `/bots/${encodeURIComponent(botId)}/remove_bot`); return true; }
+  catch (e) {
+    if (e.status === 404) return true;
+    console.warn("[meetstream] remove_bot failed:", e.message);
+    return false;
+  }
 }
 
 /** Normalise a live-transcript webhook POST into an utterance (`partial` for raw-mode interim text), or null. */

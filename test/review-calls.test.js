@@ -9,12 +9,21 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 let botStatusCode = 200;
+let removeStatus = 200;
+let rejectAssistant = false;
+const removals = [];
 const assistantRequests = [];
 const provider = http.createServer((req, res) => {
   req.resume();
   if (req.url.startsWith("/mia")) {
     assistantRequests.push({ method: req.method, auth: req.headers.authorization });
+    if (rejectAssistant) { res.statusCode = 400; return res.end(JSON.stringify({ message: "model.model 'gpt-4o' has no MeetStream price. Use one of: gpt-4o-mini." })); }
     return res.end(JSON.stringify({ agent_config_id: `agent-${assistantRequests.length}` }));
+  }
+  if (req.url.endsWith("/remove_bot")) {
+    removals.push({ bot: req.url.split("/")[2], status: removeStatus });
+    res.statusCode = removeStatus;
+    return res.end("{}");
   }
   if (req.url.endsWith("/status")) {
     res.statusCode = botStatusCode;
@@ -25,7 +34,7 @@ const provider = http.createServer((req, res) => {
 await new Promise((resolve) => provider.listen(0, "127.0.0.1", resolve));
 const data = await fs.mkdtemp(path.join(os.tmpdir(), "cuelensa-review-calls-"));
 for (const key of Object.keys(process.env)) if (/^(MIA_|GEMINI|GOOGLE_|ANTHROPIC|OPENAI|XAI|MEETSTREAM|PUBLIC_URL$)/.test(key)) delete process.env[key];
-Object.assign(process.env, { MIA_DATA_DIR: data, MIA_PROVIDER: "offline", MIA_IDLE_END_MS: "300", MIA_STITCH_MS: "20",
+Object.assign(process.env, { MIA_DATA_DIR: data, MIA_PROVIDER: "offline", MIA_IDLE_END_MS: "300", MIA_STITCH_MS: "20", MIA_BOT_REMOVE_RETRY_MS: "20",
   MEETSTREAM_API_KEY: "account-a", MEETSTREAM_BASE_URL: `http://127.0.0.1:${provider.address().port}` });
 const store = await import("../backend/lib/store.js");
 const { startSession, bindBot } = await import("../backend/lib/session.js");
@@ -177,4 +186,29 @@ test("a retried log_commitment call records one promise", async () => {
   assert.equal((await store.getClient("cli_promise")).commitments.length, 1);
   await logCommitment("cli_promise", { owner: "us", commitment: "Send the security report", due: "Friday" }, { meetingId: "mtg_2", botId: "bot_2" });
   assert.equal((await store.getClient("cli_promise")).commitments.length, 2, "the same words in another meeting are a new promise");
+});
+
+test("a bot MeetStream never confirmed removed is retried until it is", async () => {
+  removeStatus = 500;
+  botStatusCode = 200; // MeetStream still lists the bot as in the meeting
+  const session = startSession({ client: await newClient("cli_stuck"), kb: null, repName: "Alex", source: "meetstream", lensEnabled: false });
+  bindBot(session, "stuck-bot");
+  session.addUtterance({ speaker: "Dana", text: "We need audit logs kept for a full year." });
+  removeStatus = 500;
+  await session.end();
+  const failed = removals.filter((item) => item.bot === "stuck-bot");
+  assert.equal(failed.length, 3, "the call end tried three times");
+  removeStatus = 200;
+  for (let i = 0; i < 40 && !removals.some((item) => item.bot === "stuck-bot" && item.status === 200); i++) await delay(100);
+  assert.ok(removals.some((item) => item.bot === "stuck-bot" && item.status === 200), "a later retry reached MeetStream");
+  const settled = removals.length;
+  await delay(1300);
+  assert.equal(removals.length, settled, "it stops once MeetStream has confirmed");
+});
+
+test("a rejected assistant configuration says what MeetStream asked to change", async () => {
+  rejectAssistant = true;
+  try {
+    await assert.rejects(ensureAgent({ toolBaseUrl: "https://tools.example.test", secret: "changed" }), /\(HTTP 400\)\. model\.model 'gpt-4o' has no MeetStream price\. Use one of: gpt-4o-mini/);
+  } finally { rejectAssistant = false; }
 });

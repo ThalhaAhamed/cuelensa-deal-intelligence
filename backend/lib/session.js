@@ -11,6 +11,28 @@ import { searchDocs } from "./docs-mcp.js";
 const sessions = new Map(); // meetingId -> Session
 const botIndex = new Map(); // meetstream bot_id -> meetingId
 
+// A call can end here while MeetStream still has its bot in the meeting, still recording. Those bots are retried
+// until MeetStream accepts the removal, and again at shutdown.
+const unremoved = new Set();
+const REMOVE_RETRY_MS = Number(process.env.MIA_BOT_REMOVE_RETRY_MS || 2000);
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+async function removeUntilConfirmed(id, attempts = 3) {
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    if (await removeBot(id) || await botState(id) === "gone") return true;
+    if (attempt < attempts) await sleep(REMOVE_RETRY_MS * attempt);
+  }
+  return false;
+}
+let retryTimer = null;
+function keepRemoving() {
+  if (retryTimer) return;
+  retryTimer = setInterval(async () => {
+    for (const id of [...unremoved]) if (await removeBot(id)) unremoved.delete(id);
+    if (!unremoved.size) { clearInterval(retryTimer); retryTimer = null; }
+  }, Math.max(REMOVE_RETRY_MS * 5, 1000));
+  retryTimer.unref();
+}
+
 // Live transcribers send sentence fragments ("Yeah", "So on the project"). Fragments from the same speaker that
 // arrive within STITCH_MS are joined into one utterance before analysis.
 const STITCH_MS = Number(process.env.MIA_STITCH_MS || 1800);
@@ -229,9 +251,17 @@ class Session {
     await this.end();
   }
 
-  removeBots() {
+  /** Remove the bots from the meeting, retrying. Anything MeetStream never confirmed is kept until it is. */
+  async removeBots() {
     const ids = [this.botId, this.transcriptBotId].filter(Boolean);
-    return Promise.all(ids.map(removeBot));
+    const confirmed = await Promise.all(ids.map((id) => removeUntilConfirmed(id)));
+    const stuck = ids.filter((_, index) => !confirmed[index]);
+    for (const id of stuck) unremoved.add(id);
+    if (stuck.length) {
+      keepRemoving();
+      this.emit("bot", { event: "mia.bot_removal_unconfirmed", label: "Could not confirm the bot left the meeting. Remove it from the meeting if it is still there.", message: "" });
+    }
+    return !stuck.length;
   }
 
   get captureBotId() { return this.transcriptBotId || this.botId; }
@@ -430,6 +460,7 @@ export const hasActiveCall = (address) => [...sessions.values()].some((s) => s.s
 /** Best effort within a few seconds, for shutdown. */
 export function removeAllBots(timeoutMs = 5000) {
   const removals = [...sessions.values()].filter((s) => s.status !== "ended").map((s) => s.removeBots());
+  for (const id of unremoved) removals.push(removeBot(id)); // bots of calls that already ended here
   return Promise.race([Promise.allSettled(removals), new Promise((resolve) => setTimeout(resolve, timeoutMs).unref())]);
 }
 export function forgetCompletedClientSessions(clientId) {

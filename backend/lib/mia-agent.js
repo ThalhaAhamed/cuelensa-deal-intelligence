@@ -40,7 +40,9 @@ async function call(method, urlPath, body) {
   let json;
   try { json = JSON.parse(text); } catch { json = { raw: text }; }
   if (!res.ok) {
-    const err = new Error(`MeetStream rejected the assistant request (HTTP ${res.status}). Check the MeetStream model and voice settings.`);
+    // On a 400 MeetStream says exactly what to change (for example which models it has a price for).
+    const reason = res.status === 400 && typeof json.message === "string" ? json.message.slice(0, 240) : "Check the MeetStream model and voice settings.";
+    const err = new Error(`MeetStream rejected the assistant request (HTTP ${res.status}). ${reason}`);
     err.status = res.status;
     throw err;
   }

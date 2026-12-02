@@ -14,6 +14,7 @@ import { extractDocText } from "./lib/extract.js";
 import * as miaAgent from "./lib/mia-agent.js";
 import * as miaTools from "./lib/mia-tools.js";
 import { trustedPeer } from "./lib/local-access.js";
+import { toolSecret } from "./lib/tool-secret.js";
 import { docsMcpSettings, parseDatabaseUrl, setting, saveSettings, settingsStatus } from "./lib/settings.js";
 import { searchDocs, testDocs } from "./lib/docs-mcp.js";
 import { testPostgres } from "./lib/postgres-store.js";
@@ -52,6 +53,7 @@ const publicUrl = () => {
 };
 // MeetStream's per-bot webhooks are unsigned, so each webhook URL carries this secret (MeetStream's recommendation).
 const WEBHOOK_SECRET = process.env.MIA_WEBHOOK_SECRET || crypto.randomBytes(16).toString("hex");
+const TOOL_SECRET = toolSecret(WEBHOOK_SECRET); // what the meeting assistant sends; the callback secret does not unlock tools
 const matchesWebhookToken = (token) => {
   const got = Buffer.from(String(token || ""));
   const want = Buffer.from(WEBHOOK_SECRET);
@@ -151,7 +153,7 @@ async function syncAgent() {
   if (!meetstream.meetstreamEnabled()) throw Object.assign(new Error("Set MEETSTREAM_API_KEY first."), { status: 400 });
   const base = agentToolsBase();
   if (!base) throw Object.assign(new Error("No public URL: run `npm run tunnel` so the agent can reach this server's tools."), { status: 400 });
-  return miaAgent.ensureAgent({ toolBaseUrl: base, secret: WEBHOOK_SECRET });
+  return miaAgent.ensureAgent({ toolBaseUrl: base, secret: TOOL_SECRET });
 }
 app.get("/api/mia", (_req, res) => res.json(miaAgent.agentStatus()));
 app.post("/api/mia/sync", async (_req, res) => {
@@ -578,7 +580,7 @@ app.post("/webhooks/meetstream/status", (req, res) => {
 // agent can only read the client of the meeting it is in.
 const validBearer = (req) => {
   const got = Buffer.from(String(req.headers.authorization || "").replace(/^Bearer\s+/i, ""));
-  const want = Buffer.from(WEBHOOK_SECRET);
+  const want = Buffer.from(TOOL_SECRET);
   return got.length === want.length && crypto.timingSafeEqual(got, want);
 };
 app.post("/mia-tools/:name", wrap(async (req, res) => {

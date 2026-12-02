@@ -11,7 +11,7 @@ Cuelensa reads `.env` on startup. Environment values take precedence over values
 | `MIA_TRUST_PRIVATE_PEERS` | Unset | Accept dashboard requests from private addresses, only for a container whose port is published on `127.0.0.1`. Compose sets it |
 | `MIA_CALLBACK_PORT` | Unset | Separate loopback listener for MeetStream callbacks and authenticated assistant tools |
 | `PUBLIC_URL` | Unset locally | Public HTTPS callback origin. The hosted stack uses the workspace origin by default. |
-| `MIA_WEBHOOK_SECRET` | Random per start | Callback and assistant-tool authentication. Set a stable random secret for a managed deployment. |
+| `MIA_WEBHOOK_SECRET` | Random per start | Authenticates MeetStream callbacks. The assistant tools use a separate secret derived from it, so a leaked callback URL does not unlock them. Set a stable random secret for a managed deployment. |
 | `MIA_PUBLIC_HOST`, `MIA_HOST_USER`, `MIA_HOST_PASSWORD_HASH`, `MIA_PROXY_TOKEN` | Required for hosted Compose | HTTPS hostname, sign-in credentials, and Caddy-to-app authentication |
 
 See the [HTTPS hosting guide](hosting.md) to configure the hosted stack or the [MeetStream integration](integrations.md#meetstream) for a callback-only tunnel.
