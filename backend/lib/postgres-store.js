@@ -43,7 +43,8 @@ function createPool(url) {
   if (!config) throw new Error("Enter a valid PostgreSQL connection URL.");
   const { requireChannelBinding, ...connection } = config;
   const pool = new pg.Pool({ ...connection, ...(requireChannelBinding && { Client: ChannelBoundClient }), max: 5,
-    connectionTimeoutMillis: 5000, query_timeout: 8000, application_name: "cuelensa" });
+    // connect: a sleeping hosted database can take several seconds to wake
+    connectionTimeoutMillis: 15000, query_timeout: 8000, application_name: "cuelensa" });
   pool.on("error", error => console.error("A PostgreSQL connection closed.", error.code || ""));
   return pool;
 }
