@@ -85,10 +85,10 @@ export function callMapHtml(intel) {
     ${section("From earlier meetings", (intel.previous.objections.length || intel.previous.commitments.length) && `<ul class="map-list">${intel.previous.objections.map((item) => `<li>Open objection: ${esc(item)}</li>`).join("")}${intel.previous.commitments.map((item) => `<li>Open follow-up (${item.owner === "client" ? "client" : "us"}): ${esc(item.text)}</li>`).join("")}</ul>`)}`;
 }
 
-/** "Which speaker is you?" Needed for talk coaching and to stop your words counting as the client's. */
+/** "Which speaker are you?" Needed for talk coaching and to stop your words counting as the client's. */
 export function speakerPicker(speakers = [], identified = false) {
   if (!speakers.length) return "";
   const current = speakers.find((item) => item.role === "rep")?.name || "";
-  return `<label class="speaker-pick${identified || current ? "" : " needed"}"><span>${current ? "You are" : "Which speaker is you?"}</span>
+  return `<label class="speaker-pick${identified || current ? "" : " needed"}"><span>${current ? "You are" : "Which speaker are you?"}</span>
     <select data-rep-speaker><option value="" disabled${current ? "" : " selected"}>Choose…</option>${speakers.map((item) => `<option value="${esc(item.name)}"${item.name === current ? " selected" : ""}>${esc(item.name)}</option>`).join("")}</select></label>`;
 }

@@ -212,7 +212,6 @@ main:focus { outline: none; }
 .bento-prep .kb-list, .bento-prep .plain-list, #profileBox { max-height: 300px; overflow-y: auto; padding-right: 4px; }
 .bento-prep .tile { display: flex; flex-direction: column; }
 .bento-prep .t-start, .bento-prep .t-client { display: block; }
-.profile > p { display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
 .bento { align-items: stretch; }
 .kb-item { padding: 10px 12px; border-radius: 12px; background: var(--sunk); border: 1px solid var(--line); }
 .kb-item b { display: block; font-weight: 600; font-size: 13px; }

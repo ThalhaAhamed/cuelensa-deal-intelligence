@@ -8,6 +8,7 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { createUrlFinder } from "./tunnel-url.mjs";
 
 const PORT = Number(process.env.MIA_CALLBACK_PORT);
 if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
@@ -31,18 +32,19 @@ function start() {
   clear();
   console.log(`[tunnel] starting cloudflared -> ${ORIGIN}`);
   child = spawn("cloudflared", ["tunnel", "--no-autoupdate", "--url", ORIGIN], { stdio: ["ignore", "pipe", "pipe"] });
-  const onData = (buf) => {
+  // One finder per stream and per start: each stream's chunks are separate, and a restart begins afresh.
+  const onData = (find) => (buf) => {
     const text = buf.toString();
-    const m = text.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/);
-    if (m && !fs.existsSync(FILE)) {
+    const url = find(text);
+    if (url && !fs.existsSync(FILE)) {
       // Second line is our pid: the server ignores the file if this process is gone (e.g. killed without cleanup).
-      fs.writeFileSync(FILE, `${m[0]}\n${process.pid}\n`);
-      console.log(`[tunnel] public URL: ${m[0]}  (written to .tunnel-url)`);
+      fs.writeFileSync(FILE, `${url}\n${process.pid}\n`);
+      console.log(`[tunnel] public URL: ${url}  (written to .tunnel-url)`);
     }
     if (/\bERR\b/.test(text) && !/Failed to refresh DNS/.test(text)) process.stdout.write(`[cloudflared] ${text}`);
   };
-  child.stdout.on("data", onData);
-  child.stderr.on("data", onData);
+  child.stdout.on("data", onData(createUrlFinder()));
+  child.stderr.on("data", onData(createUrlFinder()));
   child.on("error", (e) => {
     console.error(`[tunnel] could not start cloudflared: ${e.message}. Install it or set PUBLIC_URL instead.`);
     process.exit(1);

@@ -75,7 +75,16 @@ export async function logCommitment(clientId, { owner, commitment, due }, { meet
     due: String(due || "").slice(0, 60), status: "open", meeting_id: meetingId || null, bot_id: botId || null,
     created_at: new Date().toISOString(), source: "mia-agent",
   };
-  const c = await updateClient(clientId, client => client && { ...client, commitments: [...(client.commitments || []), item] });
+  // MeetStream sends no call id and may retry a call whose reply was lost, so the same bot saying the same promise
+  // is one promise. The check runs inside the client update, so two retries cannot both pass it.
+  let repeated = false;
+  const c = await updateClient(clientId, client => {
+    if (!client) return client;
+    const same = (client.commitments || []).some((old) => old.bot_id === item.bot_id && old.meeting_id === item.meeting_id
+      && old.owner === item.owner && old.text === item.text && old.due === item.due);
+    repeated = same;
+    return same ? client : { ...client, commitments: [...(client.commitments || []), item] };
+  });
   if (!c) return { error: "Client not found" };
-  return { ok: true, logged: { owner: item.owner, commitment: item.text, due: item.due || "not set" } };
+  return { ok: true, repeated, logged: { owner: item.owner, commitment: item.text, due: item.due || "not set" } };
 }

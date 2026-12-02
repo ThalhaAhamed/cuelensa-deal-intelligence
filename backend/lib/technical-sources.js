@@ -6,7 +6,10 @@ export const sourceId = (doc) => doc.id || createHash("sha256")
 const ignored = new Set("about after before could does from have into just like need over should tell that their them then there these they this those want were what when where which while will with would your".split(" "));
 // "Retain" is about the retention policy only when data is involved, not customers or staff.
 const retainable = /\b(?:data|recordings?|transcripts?|logs?|files?|backups?|audio|video|messages?|records?|information)\b|\bhow long\b[^.?!]*\b(?:retain\w*\s+(?:it|them|that|those)|retained)\b/i;
-export const normalizeTechnicalTerms = text => text.replace(/\bweb[\s-]+(hooks?)\b/gi, (_, suffix) => `web${suffix.toLowerCase()}`)
+// A spelling fix that is safe to show in a report.
+export const correctTechnicalSpelling = text => text.replace(/\bweb[\s-]+(hooks?)\b/gi, (_, suffix) => `web${suffix.toLowerCase()}`);
+// For matching only: these rewrites change grammar ("We retain recordings" becomes "We retention recording").
+export const normalizeTechnicalTerms = text => correctTechnicalSpelling(text)
   .replace(/\bretain(?:s|ed|ing)?\b/gi, (word) => retainable.test(text) ? "retention" : word) // "how long do you retain recordings?"
   .replace(/\brecordings\b/gi, "recording"); // so it matches "recording" in a source
 // Light stemming so spoken and written forms match, for example "retries" and "retried".

@@ -34,6 +34,7 @@ const { runTransaction, ChannelBoundClient } = await import("../backend/lib/post
 const { parseDatabaseUrl } = await import("../backend/lib/settings.js");
 const { createWebsiteJobs, queueWebsiteCrawl } = await import("../backend/lib/website-jobs.js");
 const { CueGate } = await import("../backend/lib/cue/gate.js");
+const { logCommitment } = await import("../backend/lib/mia-tools.js");
 
 test.after(() => { provider.close(); return fs.rm(data, { recursive: true, force: true }).catch(() => {}); });
 
@@ -165,4 +166,15 @@ test("a URL that requires channel binding never authenticates without it", () =>
   assert.deepEqual(noTls.sent, []);
   const good = attempt((c) => c._handleAuthSASL({ mechanisms: ["SCRAM-SHA-256-PLUS", "SCRAM-SHA-256"] }));
   assert.deepEqual(good, { sent: ["SCRAM-SHA-256-PLUS"], errors: [] });
+});
+
+test("a retried log_commitment call records one promise", async () => {
+  await newClient("cli_promise");
+  const call = () => logCommitment("cli_promise", { owner: "us", commitment: "Send the security report", due: "Friday" }, { meetingId: "mtg_1", botId: "bot_1" });
+  const [first, retry] = [await call(), await call()];
+  assert.equal(first.repeated, false);
+  assert.equal(retry.repeated, true);
+  assert.equal((await store.getClient("cli_promise")).commitments.length, 1);
+  await logCommitment("cli_promise", { owner: "us", commitment: "Send the security report", due: "Friday" }, { meetingId: "mtg_2", botId: "bot_2" });
+  assert.equal((await store.getClient("cli_promise")).commitments.length, 2, "the same words in another meeting are a new promise");
 });

@@ -28,7 +28,7 @@ test("Windows private Lens keeps answers and sources protected in both pointer m
     }
     let buffer = Buffer.alloc(0);
     let layered = false;
-    let checkedAnswer = false;
+    let step = 0; // 0: first cue, 1: same cue with another citation, 2: a cue from an older feed
     const answer = "The live transcript is sent to a webhook.";
     const citation = {
       ownership: "Product capability",
@@ -62,12 +62,23 @@ test("Windows private Lens keeps answers and sources protected in both pointer m
         } else {
           assert.deepEqual(reply, { type: "sourceCheck", value: {
             visible: true,
-            cards: 1,
-            answer: checkedAnswer ? citation.quote.slice(0, 280) : answer,
+            cards: step === 1 ? 2 : 1,
+            answer: step ? citation.quote.slice(0, 280) : answer,
             pointer: layered ? { on: true, off: false, sourceOn: false, sourceOff: false, restored: true } : null,
           } });
-          if (!checkedAnswer) {
-            checkedAnswer = true;
+          if (step === 0) {
+            step = 1;
+            // The gate keeps a cue's link when it adds a citation, so new citations must replace the old cards.
+            send({
+              title: "Same cue, one more citation",
+              link: "https://example.test/?session=mtg_a11ce&cue=sug_a11ce",
+              sources: [citation, { ...citation, name: "Second fixture documentation" }],
+            });
+            send({ action: "showSources" });
+            continue;
+          }
+          if (step === 1) {
+            step = 2;
             send({
               title: "Cue from an older feed",
               link: "https://example.test/?session=mtg_a11ce&cue=sug_faded",

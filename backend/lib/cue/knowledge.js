@@ -44,13 +44,18 @@ export const knowledgeSignature = (client, meetings = []) => JSON.stringify([
 
 export function buildKnowledge(client = {}, meetings = []) {
   const chunks = [];
-  const seen = new Set();
+  const seen = new Map();
   const add = (kind, trust, name, text, extra = {}) => {
     const value = clip(text, 420);
     const key = `${kind}:${normalize(value)}`;
-    if (value.length < 12 || seen.has(key) || chunks.length >= MAX_CHUNKS) return;
-    seen.add(key);
-    chunks.push({ id: `E${hash(`${name}:${value}`)}`, kind, trust, name, text: value, terms: tokens(value), ...extra });
+    if (value.length < 12) return;
+    const kept = seen.get(key);
+    // Another document with the same sentence in other punctuation still resolves to the retained excerpt.
+    if (kept) { if (extra.docId) (kept.aliases ||= []).push({ docId: extra.docId, text: value }); return; }
+    if (chunks.length >= MAX_CHUNKS) return;
+    const chunk = { id: `E${hash(`${kind}:${name}:${value}`)}`, kind, trust, name, text: value, terms: tokens(value), ...extra };
+    seen.set(key, chunk);
+    chunks.push(chunk);
   };
 
   const documents = client.documents || [];
@@ -120,7 +125,7 @@ class Knowledge {
     const added = [];
     for (const sentence of sentences(text).slice(0, 40)) {
       const value = clip(sentence, 420);
-      const chunk = { id: `E${hash(`mcp:${value}`)}`, kind: "product_docs", trust: "verified", name: "Product docs (MCP)", text: value, terms: tokens(value) };
+      const chunk = { id: `E${hash(`product_docs:mcp:${value}`)}`, kind: "product_docs", trust: "verified", name: "Product docs (MCP)", text: value, terms: tokens(value) };
       if (this.byId.has(chunk.id)) { added.push(this.byId.get(chunk.id)); continue; }
       this.chunks.push(chunk);
       this.byId.set(chunk.id, chunk);
@@ -159,7 +164,9 @@ class Knowledge {
 
   /** The indexed excerpt behind a matched document sentence, so a model pass can cite it. */
   chunkFor(source) {
-    return this.chunks.find((chunk) => chunk.docId === source.id && chunk.text === clip(source.quote, 420)) || null;
+    const quote = clip(source.quote, 420);
+    return this.chunks.find((chunk) => (chunk.docId === source.id && chunk.text === quote)
+      || chunk.aliases?.some((alias) => alias.docId === source.id && alias.text === quote)) || null;
   }
 
   /** Approved material that names a competitor. */

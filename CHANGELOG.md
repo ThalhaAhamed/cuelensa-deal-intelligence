@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Wait up to 15 seconds for a PostgreSQL connection, so a sleeping hosted database can wake.
+- Read transcripts sentence by sentence: an unapproved budget, a reassurance beside a real concern, and a question without a question mark are no longer misread. Keep a requirement the client changed, and settle the concern the client named.
+- Show a sourced answer when the same question is answered from another document, drop held cues whose evidence went stale, stop an unrelated question counting as a probe, and let a gap that was never shown be raised again.
+- Keep report wording unchanged by the matching rewrites, compare equivalent Unicode spellings, and keep every document's excerpt resolvable when two share a sentence.
+- Treat a repeated `log_commitment` call from the same bot and meeting as one promise.
+- Refuse to delete a client while a call for it is being set up, and discard a brief made from an older client record.
+- Read `max-snippet:0` style robots directives correctly, and keep `<` in uploaded HTML as text unless a tag follows.
+- Keep unsaved settings when removing a saved key, report a saved settings change even if the status refresh fails, keep Ctrl-click on meeting history, move focus to a selected cue, and restore the recording dot if ending a call fails.
+- Close the overlay tab the extension opened when pairing fails or ends, rebuild the Windows source cards when a cue's citations change, and keep the finished-call state when the cue feed briefly fails.
+- Buffer tunnel output between chunks, and give the hosted smoke check a close deadline.
 - Refuse a PostgreSQL connection that cannot use channel binding when the URL requires it, discard connections after a failed rollback, and survive a connection lost during a write.
 - End a quiet call only when MeetStream reports that its bot has gone, so a failing status check no longer ends it.
 - Keep two model cues from one line separate when they differ, and close a cue only after a related presenter reply.

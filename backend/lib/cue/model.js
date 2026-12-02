@@ -68,6 +68,8 @@ Rules:
 
 // Keep scraped, uploaded and spoken text inside its data block, even if it contains closing tags.
 const data = (value) => JSON.stringify(value).replace(/[<>&]/g, (char) => "\\u" + char.charCodeAt(0).toString(16).padStart(4, "0"));
+// A topic is shown bare, as before, so the model repeats it the way the gate expects; only <, > and & are escaped.
+const topic = (value) => data(value).slice(1, -1);
 const line = (item) => `#${item.id} [${item.role === "unknown" ? "role unclear" : item.role}] ${data(`${item.speaker}: ${clip(item.text, 500)}`)}`;
 
 export function buildPrompt({ client, kb, state, openCues, closedCues, evidence, transcript, newLines }) {
@@ -104,10 +106,10 @@ ${data({ stage: state.stage, captured: Object.fromEntries(state.discovery.filter
     rep_share_of_recent_words: state.rep_identified ? `${state.talk.rep_share}%` : "rep not identified yet" })}
 </call_memory>
 <open_cues>
-${openCues.map((cue) => `${cue.id} ${cue.topic} ${data(cue.title)}`).join("\n") || "(none)"}
+${openCues.map((cue) => `${cue.id} ${topic(cue.topic)} ${data(cue.title)}`).join("\n") || "(none)"}
 </open_cues>
 <handled_cues>
-${closedCues.map((cue) => `${cue.topic} (${cue.status}) ${data(cue.title)}`).join("\n") || "(none)"}
+${closedCues.map((cue) => `${topic(cue.topic)} (${cue.status}) ${data(cue.title)}`).join("\n") || "(none)"}
 </handled_cues>
 <earlier_transcript>
 ${earlier.map(line).join("\n") || "(start of call)"}

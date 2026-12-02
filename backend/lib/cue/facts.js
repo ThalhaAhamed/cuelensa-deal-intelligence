@@ -73,7 +73,8 @@ const BUYING = {
   budget_available: /\bbudget\b.{0,30}\b(?:approved|allocated|set aside|signed off|available)\b|\b(?:approved|allocated|set aside)\b.{0,30}\bbudget\b/i,
   positive: /\b(?:love (?:that|this|it)|that'?s (?:great|exactly|perfect|huge)|exactly what we need|really (?:like|helpful|useful)|impressive|this would (?:help|solve|save)|game changer)\b/i,
 };
-const NOT_BUYING = /\b(?:not|no need|don'?t (?:need|want)|too early|before (?:any|we (?:even )?(?:talk|discuss)))\b[^.?!]{0,30}\b(?:demo|pilot|trial|proposal|contract|pricing)\b/i;
+const UNAPPROVED = /\b(?:not|never|no|n't|isn't|hasn't|haven't)\b[^.?!]{0,25}\b(?:approved|allocated|set aside|signed off|available)\b|\b(?:approved|allocated|signed off|available)\b[^.?!]{0,12}\byet\b|\b(?:pending|awaiting|waiting (?:for|on))\b[^.?!]{0,25}\b(?:approval|budget)\b/i;
+const NOT_BUYING =/\b(?:not|no need|don'?t (?:need|want)|too early|before (?:any|we (?:even )?(?:talk|discuss)))\b[^.?!]{0,30}\b(?:demo|pilot|trial|proposal|contract|pricing)\b/i;
 
 const PAIN = /\b(?:struggl\w*|frustrat\w*|painful|pain point|headache|challenge|bottleneck|manual(?:ly)?|spreadsheets?|takes (?:forever|too long|hours|days)|hours (?:a|per|every) (?:day|week|month)|error[- ]prone|miss(?:ed|ing) (?:\w+ )?(?:deals|leads|deadlines|orders|calls|windows|targets|slots|appointments|deliveries)|by hand|churn|losing (?:customers|deals|clients|money|time)|no visibility|can'?t (?:see|track|measure)|double entry|re-?typ\w+|chasing|slow(?:ing)? us)\b/i;
 const EXPANSION = /\b(?:expand\w*|we'?re growing|growth plans?|hiring|new (?:region|market|office|site|team|product|line|warehouse|location|branch|campus)|opening (?:a|another|two|three)|acquir\w+|merg(?:er|ing)|roll(?:ing)? (?:it )?out to|other (?:teams?|departments?)|another (?:team|department|location)|next year we)\b/i;
@@ -85,7 +86,8 @@ const NOT_NAMES = new Set("a an the our some it this that these those another ot
 const UNNAMED_COMPETITOR = /\b(?:competitors?|other vendors?|another (?:vendor|provider|option|supplier)|short ?list|other options|rfp|other (?:tools|providers|suppliers) (?:too|as well))\b/i;
 
 const QUESTION = /\?|(?:^|[.!?]\s+)(?:(?:also|so|and|but|okay|ok|just to clarify)[, ]+)*(?:can|could|would|do|does|did|is|are|will|how|what|where|which|when|who|why|have you|has)\b|\b(?:can you|do you|does your|how does|whether)\b/i;
-const ACCEPT = /\b(?:that (?:works|helps|makes sense|answers (?:it|my question|that)|sounds (?:good|fine|reasonable|great))|makes sense|that'?s (?:fine|fair|good|reassuring|helpful|great)|fair enough|sounds (?:good|great|reasonable)|i'?m (?:happy|comfortable|reassured) with|good to (?:hear|know)|no (?:more )?concerns?|that covers it)\b/i;
+const ASKED = /\?\s*$|^\s*(?:(?:also|so|and|but|okay|ok|just to clarify)[, ]+)*(?:can|could|would|do|does|did|is|are|will|has|have you)\b/i;
+const ACCEPT =/\b(?:that (?:works|helps|makes sense|answers (?:it|my question|that)|sounds (?:good|fine|reasonable|great))|makes sense|that'?s (?:fine|fair|good|reassuring|helpful|great)|fair enough|sounds (?:good|great|reasonable)|i'?m (?:happy|comfortable|reassured) with|good to (?:hear|know)|no (?:more )?concerns?|that covers it)\b/i;
 const WRAP_UP = /\b(?:(?:almost |nearly |running )?out of time|(?:have|got|need) to (?:drop|run|jump)|wrap(?:ping)? (?:up|this up|it up)|before we (?:go|wrap|finish|close)|last (?:question|thing) (?:from|before)|(?:five|two|a few) minutes left|thanks (?:everyone|all) for)\b/i;
 const PROMISE = /\b(?:i(?:'ll| will)|we(?:'ll| will)|let me)\s+(?:send|share|follow up|get back|confirm|check|schedule|set up|prepare|email|put together|loop)\b[^.?!]*/i;
 const PITCH = /\b(?:our (?:platform|product|solution|tool|system|team|app)|we (?:offer|provide|have|also|can|do|support|built)|the (?:platform|product|solution|dashboard|feature)|you can|it (?:lets|allows|gives|does))\b/i;
@@ -123,27 +125,30 @@ export function readLine(line, { competitors = [] } = {}) {
   }
   if (line.role !== "client") return facts;
 
+  // A question ("What's your budget policy?") asks about a slot; it does not answer it. Judge each sentence on its own.
+  // A question ends in "?" or opens with an inverted verb. "When we go live is March." is an answer.
+  const statements = text.split(/(?<=[.!?])\s+/).filter((sentence) => !ASKED.test(sentence)).join(" ");
   for (const [slot, patterns] of Object.entries(CAPTURE)) {
-    // A question ("What's your budget policy?") asks about a slot; it does not answer it.
-    const found = !(isQuestion && text.trim().endsWith("?")) && first(text, patterns);
+    const found = first(statements, patterns);
     if (found) facts.captured[slot] = found;
   }
   facts.accepts = ACCEPT.test(text) || NO_WORRY.test(text);
-  if (!NO_WORRY.test(text)) {
-    for (const [category, pattern] of Object.entries(CONCERNS)) {
-      const match = text.match(pattern);
-      if (!match) continue;
-      // Mentioning security or an integration is only a concern when it comes with doubt, a need or a question.
-      if ((category === "integration" || category === "security") && !WORRY.test(text)) continue;
-      // "Concerned about security" is a security concern, not also a generic one.
-      if (category === "hesitation" && facts.concerns.length) continue;
-      facts.concerns.push({ category, phrase: match[0] });
-    }
+  // "No concerns about security, but the price is too high" reassures about one thing only.
+  const concernText = NO_WORRY.test(text) ? text.split(/\s*(?:[,;]|\b(?:but|however|though|although)\b)\s*/i).filter((part) => !NO_WORRY.test(part)).join(", ") : text;
+  for (const [category, pattern] of Object.entries(CONCERNS)) {
+    const match = concernText.match(pattern);
+    if (!match) continue;
+    // Mentioning security or an integration is only a concern when it comes with doubt, a need or a question.
+    if ((category === "integration" || category === "security") && !WORRY.test(concernText)) continue;
+    // "Concerned about security" is a security concern, not also a generic one.
+    if (category === "hesitation" && facts.concerns.length) continue;
+    facts.concerns.push({ category, phrase: match[0] });
   }
   if (!NOT_BUYING.test(text)) {
     for (const [kind, pattern] of Object.entries(BUYING)) {
       const match = text.match(pattern);
       if (!match) continue;
+      if (kind === "budget_available" && UNAPPROVED.test(text)) continue;
       if (kind === "rollout" && !isQuestion && !/\b(?:how|when)\b/i.test(text)) continue;
       facts.buying.push({ kind, phrase: match[0] });
     }

@@ -10,7 +10,9 @@ function htmlText(html) {
   const unclosed = new Set();
   let at = 0;
   while (at < html.length) {
-    const open = html.indexOf("<", at);
+    let open = html.indexOf("<", at);
+    // A "<" starts a tag only before a letter, "/", "!" or "?": "latency < 500 requests/s" is text.
+    while (open >= 0 && !/[A-Za-z/!?]/.test(html[open + 1] || "")) open = html.indexOf("<", open + 1);
     const close = open < 0 ? -1 : html.indexOf(">", open + 1);
     if (close < 0) break;
     parts.push(html.slice(at, open));

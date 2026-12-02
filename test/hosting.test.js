@@ -97,7 +97,8 @@ test("hosted mode protects workspace access and imports its legacy database once
   const untrusted = new WebSocket(socketUrl, { headers: { Host: headers.Host }, origin });
   assert.match((await once(untrusted, "error"))[0].message, /401/);
   const trusted = new WebSocket(socketUrl, { headers, origin });
-  await Promise.all([once(trusted, "open"), once(trusted, "close")]);
+  const [, [closeCode]] = await Promise.all([once(trusted, "open"), once(trusted, "close")]);
+  assert.equal(closeCode, 4404, "an unknown session closes with 4404, not an ordinary disconnect");
   assert.equal((await request(workspace.base, "/api/clients/cli_legacy", headers, "DELETE")).status, 200);
   assert.equal((await get("/api/meetings/mtg_legacy", headers)).status, 404);
   await workspace.stop();

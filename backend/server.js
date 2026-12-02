@@ -226,7 +226,7 @@ app.post("/api/clients", wrap(async (req, res) => {
 }));
 
 app.delete("/api/clients/:id", wrap(async (req, res) => {
-  if (liveSessions({ includePending: true }).some(session => session.clientId === req.params.id)) {
+  if (startingFor.has(req.params.id) || liveSessions({ includePending: true }).some(session => session.clientId === req.params.id)) {
     return res.status(409).json({ error: "End this client’s active call before deleting the client." });
   }
   await store.deleteClient(req.params.id);
@@ -316,21 +316,34 @@ app.delete("/api/clients/:id/documents/:source", wrap(async (req, res) => {
   res.json(withDocumentIds(c));
 }));
 
+// What a brief is built from. A brief made from older inputs must not replace one made from the current record.
+const briefInputs = (client) => JSON.stringify([websiteRevision(client), client.name, client.company, client.industry, client.deal,
+  client.contacts, client.offering, client.notes, (client.documents || []).map(sourceId), Boolean(client.local_only)]);
+
 app.post("/api/clients/:id/kb", wrap(async (req, res) => {
   const c = await store.getClient(req.params.id);
   if (!c) return res.status(404).json({ error: "not found" });
   const { kb, engine: used } = await generateKnowledgeBase(c);
-  const updated = await store.updateClient(c.id, client => client && websiteRevision(client) === websiteRevision(c)
+  const updated = await store.updateClient(c.id, client => client && briefInputs(client) === briefInputs(c)
     ? { ...client, kb, kb_engine: used, kb_at: new Date().toISOString() } : null);
   if (!updated) {
     if (!await store.getClient(c.id)) return res.status(404).json({ error: "Client not found." });
-    return res.status(409).json({ error: "The website index changed while the brief was generating. Generate the brief again." });
+    return res.status(409).json({ error: "The client record changed while the brief was generating. Generate the brief again." });
   }
   res.json(updated);
 }));
 
 // ---------- Live sessions
+// A client with a call being set up cannot be deleted: the call only exists once the awaits below have finished.
+const startingFor = new Map();
 app.post("/api/sessions", wrap(async (req, res) => {
+  const id = req.body?.clientId;
+  startingFor.set(id, (startingFor.get(id) || 0) + 1);
+  try { await startCall(req, res); }
+  finally { startingFor.set(id, startingFor.get(id) - 1); if (!startingFor.get(id)) startingFor.delete(id); }
+}));
+
+async function startCall(req, res) {
   const { clientId, source = "meetstream", repName = "", meetingLink, lensEnabled = true } = req.body || {};
   if (!SOURCES.has(source)) return res.status(400).json({ error: "Choose Meeting bot or Meeting assistant." });
   if (typeof lensEnabled !== "boolean") return res.status(400).json({ error: "Client Lens must be on or off." });
@@ -355,7 +368,7 @@ app.post("/api/sessions", wrap(async (req, res) => {
   }
   if (!c.kb && (lensEnabled || source === "mia")) {
     const { kb, engine: used } = await generateKnowledgeBase(c);
-    c = await store.updateClient(c.id, client => client && (client.kb || websiteRevision(client) !== websiteRevision(c) ? client
+    c = await store.updateClient(c.id, client => client && (client.kb || briefInputs(client) !== briefInputs(c) ? client
       : { ...client, kb, kb_engine: used, kb_at: new Date().toISOString() }));
     if (!c) return res.status(404).json({ error: "Client not found." });
   }
@@ -405,7 +418,7 @@ app.post("/api/sessions", wrap(async (req, res) => {
     return res.status(502).json({ error: error.message });
   }
   res.json({ ...describeSession(session), kb: session.kb, botId: session.botId });
-}));
+}
 
 app.get("/api/sessions/:id", (req, res) => {
   const session = getSession(req.params.id);
@@ -591,7 +604,7 @@ app.post("/mia-tools/:name", wrap(async (req, res) => {
     case "search_client_history": out = await miaTools.searchClientHistory(clientId, args.query); break;
     case "log_commitment":
       out = await miaTools.logCommitment(clientId, args, { meetingId: s.id, botId });
-      if (out.ok) s.emit("commitment", out.logged);
+      if (out.ok && !out.repeated) s.emit("commitment", out.logged);
       break;
     default: return res.status(404).json({ error: `Unknown tool ${req.params.name}` });
   }

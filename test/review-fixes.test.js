@@ -74,6 +74,7 @@ test("only this computer, or a trusted container bridge, counts as local", () =>
   assert.equal(trustedPeer("8.8.8.8", { privatePeers: true }), false);
 });
 
+const slow = { mia: 0, responses: 0, brief: null }; // set by a test to make a stand-in answer late
 /** A server with a stand-in for MeetStream and the AI vendor, and fictional data only. */
 async function start(t, extra = {}) {
   const requests = [];
@@ -82,8 +83,12 @@ async function start(t, extra = {}) {
     requests.push(req.url);
     res.setHeader("Content-Type", "application/json");
     if (req.url === "/bots/create_bot") return res.end(JSON.stringify({ bot_id: `bot-${requests.length}` }));
-    if (req.url === "/mia") return res.end(JSON.stringify({ agent_config_id: "agent-1" }));
-    if (req.url.endsWith("/responses")) { res.statusCode = 500; return res.end("{}"); }
+    if (req.url === "/mia") { await delay(slow.mia); return res.end(JSON.stringify({ agent_config_id: "agent-1" })); }
+    if (req.url.endsWith("/responses")) {
+      await delay(slow.responses);
+      if (slow.brief) return res.end(JSON.stringify({ status: "completed", output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify(slow.brief) }] }] }));
+      res.statusCode = 500; return res.end("{}");
+    }
     res.end("{}");
   });
   await new Promise((resolve) => fake.listen(0, "127.0.0.1", resolve));
@@ -182,4 +187,28 @@ test("a network peer cannot pose as local with a Host header", { skip: !lan && "
   assert.equal((await strict.call("GET", "/api/clients")).status, 200, "this computer still works");
   const container = await start(t, { MIA_LISTEN_HOST: "0.0.0.0", MIA_TRUST_PRIVATE_PEERS: "1" });
   assert.equal(await ask(container.port, "/api/clients"), 200);
+});
+
+test("a client cannot be deleted while a call for it is being set up", async (t) => {
+  const { call } = await start(t);
+  const client = (await call("POST", "/api/clients", { name: "Example" })).json;
+  slow.mia = 400;
+  t.after(() => { slow.mia = 0; });
+  const starting = call("POST", "/api/sessions", { clientId: client.id, source: "mia", meetingLink: "https://meet.google.com/aaa-bbbb-ccc", repName: "Alex" });
+  await delay(100);
+  assert.equal((await call("DELETE", `/api/clients/${client.id}`)).status, 409);
+  assert.equal((await starting).status, 200);
+});
+
+test("a brief made from an older offering does not replace the current record", async (t) => {
+  const { call } = await start(t, { MIA_PROVIDER: "openai", OPENAI_API_KEY: "fixture-only" });
+  const client = (await call("POST", "/api/clients", { name: "Example", offering: "Old offering" })).json;
+  Object.assign(slow, { responses: 400, brief: { summary: "Brief", company_context: [], stakeholders: [], pain_points: [], expectations: [],
+    likely_objections: [], questions_to_ask: [], questions_they_may_ask: [], goals_for_call: [] } });
+  t.after(() => Object.assign(slow, { responses: 0, brief: null }));
+  const brief = call("POST", `/api/clients/${client.id}/kb`, {});
+  await delay(150);
+  await call("POST", "/api/clients", { id: client.id, name: "Example", offering: "New offering" });
+  assert.equal((await brief).status, 409);
+  assert.equal((await call("GET", `/api/clients/${client.id}`)).json.kb, undefined);
 });

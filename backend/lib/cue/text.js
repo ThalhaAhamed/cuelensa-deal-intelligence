@@ -5,8 +5,8 @@ const STOP = new Set(("a an and are as at be been but by can could did do does f
   "where which who will with would you your about also any got get really very okay yeah yes").split(" "));
 
 /** Lowercase, straighten apostrophes and drop punctuation so quotes survive transcription differences. */
-export const normalize = (text) => String(text || "").toLowerCase().replace(/[’‘]/g, "'")
-  .replace(/[^\p{L}\p{N}$€£₹%' ]+/gu, " ").replace(/\s+/g, " ").trim();
+export const normalize = (text) => String(text || "").normalize("NFC").toLowerCase().replace(/[’‘]/g, "'")
+  .replace(/[^\p{L}\p{M}\p{N}$€£₹%' ]+/gu, " ").replace(/\s+/g, " ").trim();
 
 const stem = (word) => word.length > 5 ? word.replace(/(?:ations?|ings?|ed|es|s)$/, "") : word.length > 3 ? word.replace(/s$/, "") : word;
 

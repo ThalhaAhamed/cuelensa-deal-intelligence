@@ -74,8 +74,10 @@ try {
     handshakeTimeout: 4000,
   });
   const closeCode = await new Promise((ok, fail) => {
-    socket.once("error", fail);
-    socket.once("close", ok);
+    // handshakeTimeout covers only the opening handshake, so a stalled upstream needs its own deadline.
+    const timer = setTimeout(() => { socket.terminate(); fail(new Error("The WebSocket did not close within 5 seconds.")); }, 5000);
+    socket.once("error", (error) => { clearTimeout(timer); fail(error); });
+    socket.once("close", (code) => { clearTimeout(timer); ok(code); });
   });
   assert.equal(closeCode, 4404, "Caddy did not reach the authenticated WebSocket service.");
   docker("exec", app, "node", "-e", "const f=require('node:fs');if(process.getuid()===0||['/app/.env','/app/.git','/app/data/settings.json','/app/test'].some(x=>f.existsSync(x)))process.exit(1)");

@@ -1,4 +1,4 @@
-import { normalizeTechnicalTerms } from "./technical-sources.js";
+import { correctTechnicalSpelling } from "./technical-sources.js";
 
 const promise = /^(?:(?:yes|agreed|okay|uh|um)[, ]+)*(?:i|we)(?:['’]ll| will)\s+((?:send|share|provide|deliver|schedule|book|confirm|review|test|verify|prepare|upload|submit|update|email|follow up|check|investigate|draft|complete)\s+.+)$/i;
 const conditional = /\b(?:if|unless|provided that|assuming|depending on|try to|might|maybe|probably)\b/i;
@@ -9,7 +9,7 @@ export function reportCorrections(client) {
   const hasMeetStreamContext = [client.offering, ...(client.documents || []).filter(doc => doc.approved_technical).map(doc => doc.name)]
     .some(value => /\bMeetStream\b/i.test(value || ""));
   return text => {
-    let corrected = normalizeTechnicalTerms(text).replace(/\b(?:2\s+2nd|two\s+second|2[- ]sec(?:ond)?)\s+latency\b/gi, "two-second latency");
+    let corrected = correctTechnicalSpelling(text).replace(/\b(?:2\s+2nd|two\s+second|2[- ]sec(?:ond)?)\s+latency\b/gi, "two-second latency");
     if (hasMeetStreamContext && /\b(?:transcri\w*|webhooks?)\b/i.test(corrected)) {
       corrected = corrected.replace(/\b(?:midstream|(?:meet|meat)\s+stream|meetstream)\b/gi, "MeetStream");
     }

@@ -361,7 +361,8 @@ export class CueEngine {
     if (this.gate.cues.some((cue) => cue.lineId === line.id && cue.topic.startsWith("answer:"))) return;
     const query = docsQuery(line.text);
     if (!query || this.docsCache.has(query)) return;
-    this.docsCache.set(query, true);
+    const lookup = {};
+    this.docsCache.set(query, lookup);
     const revision = this.revision;
     this.docsRequest = Promise.resolve(this.searchDocs(query)).then((result) => {
       if (result?.error) throw new Error(result.error);
@@ -369,7 +370,8 @@ export class CueEngine {
       const chunks = this.knowledge.addProductDoc(query, result?.excerpts || "").slice(0, 2);
       if (!chunks.length) return;
       this.docsFailures = 0;
-      const target = [...this.gate.cues].reverse().find((cue) => cue.status === "new" && cue.lineId === line.id);
+      if (this.now() - line.received_at > this.gate.config.staleMs) return; // too old to matter, however it is added
+      const target =[...this.gate.cues].reverse().find((cue) => cue.status === "new" && cue.lineId === line.id);
       const sources = chunks.map(toSource);
       if (target) {
         this.publish(this.gate.merge(target, { ...target, origin: "rule", escalate: false, sources, grounding: "verified" }, this.now()).events);
@@ -381,6 +383,7 @@ export class CueEngine {
       }
       this.publishIntel();
     }).catch((error) => {
+      if (this.docsCache.get(query) !== lookup) return; // a refresh replaced this lookup: its failure is not ours
       this.docsFailures++;
       this.docsCache.delete(query);
       console.warn("[cue] product docs search failed:", clip(error.message, 160));
@@ -423,6 +426,12 @@ export class CueEngine {
     this.emit("intel", intel);
   }
 
+  /** Discard cues waiting to be shown. A discovery gap that was never shown may be raised again later. */
+  dropHeld() {
+    for (const { candidate } of this.gate.held) if (candidate.gap) this.clock.gapsShown.delete(candidate.gap);
+    this.gate.held = [];
+  }
+
   /** Switch cues off or on. Memory keeps updating while off; nothing is shown or sent. */
   setEnabled(enabled) {
     if (this.enabled === enabled) return;
@@ -430,7 +439,7 @@ export class CueEngine {
     this.revision++;
     this.controller?.abort();
     this.pending = [];
-    this.gate.held = [];
+    this.dropHeld();
     this.lastIntel = "";
     this.health.failures = this.health.backoffUntil = 0;
     clearTimeout(this.timer);
@@ -453,7 +462,7 @@ export class CueEngine {
     this.controller?.abort();
     clearTimeout(this.timer);
     this.pending = [];
-    this.gate.held = [];
+    this.dropHeld();
     this.state = new CallState({ client: this.client, kb: this.kb });
     this.lines = [];
     const enabled = this.enabled;

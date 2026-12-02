@@ -1,6 +1,6 @@
 # Development
 
-Use the Node.js 22 release line or a newer supported release. Install dependencies with `npm ci`, then start local iteration with `npm run dev`. The workspace defaults to <http://localhost:4000>. Use an isolated `MIA_DATA_DIR` for debugging and fictional profiles for screenshots or reproduction steps.
+Use Node.js 22.13 or newer. `npm run dev` needs `--env-file-if-exists`, which older 22 releases lack. Install dependencies with `npm ci`, then start local iteration with `npm run dev`. The workspace defaults to <http://localhost:4000>. Use an isolated `MIA_DATA_DIR` for debugging and fictional profiles for screenshots or reproduction steps.
 
 ## Checks
 

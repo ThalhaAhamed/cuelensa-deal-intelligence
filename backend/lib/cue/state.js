@@ -7,7 +7,9 @@ export const STAGES = ["opening", "discovery", "solution", "evaluation", "negoti
 export const CONCERN_LABEL = { price: "price", timing: "timing", security: "security", integration: "integration",
   dissatisfaction: "dissatisfaction", switching: "switching effort", authority: "approval", hesitation: "hesitation" };
 const TALK_WINDOW_WORDS = 400;
-const VERIFY_PROMISE = /\b(?:confirm|check|get back|follow up)\b/i;
+// The numbers in a statement, so a changed value ("five seconds" to "two") is told apart from a rewording.
+const figures = (text) => (String(text).toLowerCase().match(/\d+(?:[.,]\d+)?|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|twenty|thirty|fifty|hundred)\b/g) || []).join(",");
+const VERIFY_PROMISE =/\b(?:confirm|check|get back|follow up)\b/i;
 // A product or system name: capitalised in the middle of a sentence, such as "NetSuite".
 const names = (text) => (String(text).match(/(?<=[a-z0-9,;] )[A-Z][A-Za-z0-9]{2,}/g) || []).map((word) => word.toLowerCase());
 const namesSame = (quote, reply) => {
@@ -135,8 +137,10 @@ export class CallState {
     for (const concern of this.concerns.values()) concern.clientTurnsSince++;
     if (facts.accepts && !facts.concerns.length) {
       // Acceptance settles the concern we most recently responded to.
-      const settled = [...this.concerns.values()].filter((item) => item.status === "addressed")
-        .sort((a, b) => (b.respondedLine ?? b.lineId) - (a.respondedLine ?? a.lineId))[0];
+      // When the line names a topic ("That works for security"), settle that one; otherwise the latest response.
+      const addressed = [...this.concerns.values()].filter((item) => item.status === "addressed")
+        .sort((a, b) => (b.respondedLine ?? b.lineId) - (a.respondedLine ?? a.lineId));
+      const settled = addressed.find((item) => CONCERN_TOPIC[item.key].test(line.text)) || addressed[0];
       if (settled) {
         settled.status = "resolved";
         changes.resolvedConcerns.push(settled.key);
@@ -152,9 +156,9 @@ export class CallState {
     }
     for (const { category } of facts.concerns) changes.concerns.push(this.raiseConcern(category, line));
     if (facts.requirement) {
-      if (!this.requirements.some((item) => similarity(item.text, line.text) > 0.6)) {
-        this.requirements.push({ text: clip(line.text, 180), lineId: line.id });
-      }
+      const similar = this.requirements.find((item) => similarity(item.text, line.text) > 0.6);
+      if (!similar) this.requirements.push({ text: clip(line.text, 180), lineId: line.id });
+      else if (figures(similar.text) !== figures(line.text)) Object.assign(similar, { text: clip(line.text, 180), lineId: line.id }); // the client changed a value: keep the latest
       if (this.capture("requirements", line.text, line.id)) changes.newSlots.push("requirements");
     }
     for (const { name, mode } of facts.competitors) {

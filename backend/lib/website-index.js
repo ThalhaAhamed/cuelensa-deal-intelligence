@@ -39,9 +39,11 @@ function readPage(html, url, headers) {
   const sections = [];
   let headerAgent = "";
   const directives = String(headers["x-robots-tag"] || "").split(",").flatMap(part => {
+    // "googlebot: noindex" names a crawler; "max-snippet:0" is a directive that happens to carry a value.
     const scoped = part.match(/^\s*([\w-]+)\s*:\s*(.*)$/);
-    if (scoped) headerAgent = scoped[1].toLowerCase();
-    return !headerAgent || headerAgent === BOT_NAME.toLowerCase() ? [scoped?.[2] || part] : [];
+    const agent = scoped && !/^(?:max-snippet|max-image-preview|max-video-preview|unavailable_after)$/i.test(scoped[1]) ? scoped : null;
+    if (agent) headerAgent = agent[1].toLowerCase();
+    return !headerAgent || headerAgent === BOT_NAME.toLowerCase() ? [agent?.[2] || part] : [];
   });
   const pageCategories = categories(url.pathname);
   const content = node => excluded(node) ? "" : node.value ?? (node.childNodes || []).map(content).join(node.tagName === "tr" ? " " : "");

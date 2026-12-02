@@ -148,7 +148,8 @@ async function openSavedSession(id, historyMode = "push") {
     const meeting = await api(`/api/meetings/${encodeURIComponent(id)}`);
     if (revision !== navigationRevision) return;
     await selectClient(meeting.client_id);
-    if (revision === navigationRevision) showReport(meeting, historyMode);
+    // The report is labelled from the selected client: if the user picked another one meanwhile, theirs wins.
+    if (revision === navigationRevision && state.client?.id === meeting.client_id) showReport(meeting, historyMode);
   }
 }
 
@@ -257,7 +258,13 @@ for (const key of secretNames) {
   label.before(field);
   field.append(label, button);
   button.onclick = async () => {
-    try { await updateSettings({ clear: [key] }); $("#settingsStatus").textContent = database ? "Connection URL removed." : "Key removed."; }
+    const edits = Object.fromEntries(new FormData(settingsForm)); // unsaved edits to other fields survive the redraw
+    try {
+      await updateSettings({ clear: [key] });
+      for (const [name, value] of Object.entries(edits)) if (name !== key) settingsForm.elements[name].value = value;
+      renderMiaKeySource();
+      renderDatabaseFields();
+      $("#settingsStatus").textContent = database ? "Connection URL removed." : "Key removed."; }
     catch (error) { $("#settingsStatus").textContent = error.message; }
   };
 }
@@ -328,7 +335,7 @@ $("#testDatabase").onclick = async ({ currentTarget: button }) => {
 async function loadSettings() { renderSettings(await api("/api/settings")); }
 async function updateSettings(body) {
   renderSettings(await api("/api/settings", { method: "PUT", body }));
-  await loadStatus();
+  await loadStatus().catch(() => {}); // the settings are saved; a failed status refresh is not a failed save
 }
 settingsForm.onsubmit = async (event) => {
   event.preventDefault();
@@ -918,7 +925,7 @@ function addSignal(s) {
   state.signals.push(s);
   // tag the utterance that contains the quote
   const utt = $$(".utt").reverse().find((u) => s.quote && $(".bubble", u).textContent.includes(s.quote.slice(0, 40)));
-  if (utt && $$(".tag", utt).length < 3) $(".tags", utt).insertAdjacentHTML("beforeend", `<span class="tag t-${s.type}">${LABEL[s.type]}</span>`);
+  if (utt && $$(".tag", utt).length < 3) $(".tags", utt).insertAdjacentHTML("beforeend", `<span class="tag t-${esc(s.type)}">${LABEL[s.type]}</span>`);
   renderFilters(); renderSignals();
 }
 
@@ -939,7 +946,7 @@ function renderFilters() {
 }
 function renderSignals() {
   $("#signals").innerHTML = state.signals.filter((s) => !state.filters.has(s.type)).slice().reverse().map((s) =>
-    `<li><span class="tag t-${s.type}">${LABEL[s.type]}</span> <b>${esc(s.summary)}</b><q>${esc(s.speaker)}: ${esc(s.quote)}</q></li>`).join("");
+    `<li><span class="tag t-${esc(s.type)}">${LABEL[s.type]}</span> <b>${esc(s.summary)}</b><q>${esc(s.speaker)}: ${esc(s.quote)}</q></li>`).join("");
 }
 
 // ---------------- live cues
@@ -1023,7 +1030,13 @@ function renderCallMap() {
 
 $("#cuePanel").addEventListener("click", (event) => {
   const pick = event.target.closest("[data-pick]");
-  if (pick) { state.pickedCue = pick.dataset.pick; renderCues(); return; }
+  if (pick) {
+    state.pickedCue = pick.dataset.pick;
+    renderCues();
+    const shown = $("#cueNow [data-cue]"); // the button that was pressed is gone; keep the keyboard where the cue now is
+    if (shown) { shown.tabIndex = -1; shown.focus(); }
+    return;
+  }
   const card = event.target.closest("[data-cue]");
   const cue = card && state.cues.get(card.dataset.cue);
   if (!cue) return;
@@ -1078,7 +1091,14 @@ $("#endCall").addEventListener("click", async (e) => {
     const m = await api(`/api/sessions/${state.session.id}/end`, { method: "POST" });
     finishCall(m);
   }
-  catch (err) { toast({ kind: "error", title: "Could not end call", text: err.message }); b.disabled = false; }
+  catch (err) {
+    toast({ kind: "error", title: "Could not end call", text: err.message });
+    b.disabled = false;
+    // If the request never reached the server the call is still recording; an ending or ended call stays hidden.
+    const id = state.session?.id;
+    const live = id && await api(`/api/sessions/${id}`).catch(() => null);
+    if (live?.status === "live" && state.session?.id === id) $(".dot.rec").style.display = "";
+  }
   finally { b.textContent = "End call & build report"; }
 });
 
@@ -1224,6 +1244,7 @@ function renderHistory() {
   const list = state.client?.meeting_list || [];
   $("#history").innerHTML = list.map((m) => `<li><a href="?session=${encodeURIComponent(m.id)}" data-id="${esc(m.id)}"><div><b>${esc(dateLabel(m.started_at))}</b> <span class="muted">· ${esc(SOURCES[m.source] || "Archived session")}</span><div class="small muted">${esc(m.report?.executive_summary?.slice(0, 160) || "")}…</div></div><span class="pill">${Math.round(m.report?.conversion_likelihood ?? 0)}%</span></a></li>`).join("") || `<li class="muted">No meetings yet</li>`;
   $$("#history a[data-id]").forEach((link) => link.onclick = (event) => {
+    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return; // let the browser open a new tab
     event.preventDefault();
     openSavedSession(link.dataset.id).catch(showError);
   });

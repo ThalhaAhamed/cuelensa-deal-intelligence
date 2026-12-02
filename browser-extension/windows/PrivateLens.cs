@@ -156,8 +156,9 @@ internal static class PrivateLens
                     }
 #endif
                     string link = Text(message, "link", 2048);
-                    if (currentLink != link) evidence.Hide();
-                    sources = message.GetValueOrDefault("sources") as IList;
+                    IList incoming = message.GetValueOrDefault("sources") as IList;
+                    if (currentLink != link || SourcesKey(sources) != SourcesKey(incoming)) evidence.Hide();
+                    sources = incoming;
                     currentLink = link;
                     string heading = Text(message, "title", 130);
                     title.Text = heading.Length == 0 ? "Waiting for a cue…" : heading;
@@ -187,6 +188,21 @@ internal static class PrivateLens
     {
         object value;
         return values.TryGetValue(key, out value) ? value : null;
+    }
+
+    // What the source cards show. A cue that keeps its link can still gain or change citations.
+    private static string SourcesKey(IList sources)
+    {
+        var key = new StringBuilder();
+        if (sources != null)
+        {
+            foreach (var item in sources)
+            {
+                var source = item as Dictionary<string, object>;
+                if (source != null) key.Append(Text(source, "url", 2048)).Append('').Append(Text(source, "name", 180)).Append('').Append(Text(source, "quote", 500)).Append('');
+            }
+        }
+        return key.ToString();
     }
 
     private static string Text(Dictionary<string, object> values, string key, int max)

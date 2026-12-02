@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { SLOTS } from "./facts.js";
 import { findTechnicalSource, latestClientQuestion, normalizeTechnicalTerms } from "../technical-sources.js";
 import { toSource } from "./knowledge.js";
-import { clip, slug, wordCount } from "./text.js";
+import { clip, similarity, slug, wordCount } from "./text.js";
 import { websiteCallCue, websiteDiscussionTopic } from "../website-context.js";
 
 export const MONOLOGUE_WORDS = Number(process.env.MIA_CUE_MONOLOGUE_WORDS || 110);
@@ -69,7 +69,8 @@ const DEFAULT_PROBE = "Which part is most important for your workflow? I’ll ve
 export function answerCue(line, answer, knowledge, extra = {}) {
   const source = answer.sources[0];
   const key = questionKey(answer.question);
-  return rule(line, { topic: `answer:${digest(key)}`, questionKey: key, type: "action", kind: "solution",
+  // The source is part of the topic: the same question answered from another document is a new answer.
+  return rule(line, { topic: `answer:${digest(`${key}|${source.quote}`)}`, questionKey: key, type: "action", kind: "solution",
     title: "Technical source available", what: answer.question, why: "A precise, sourced answer builds trust and avoids over-promising.",
     action: "Answer from the approved excerpt. Don't go beyond it.", say: "", text: source.quote, priority: "high", confidence: 0.9,
     origin: "document", grounding: "verified", technical: true, exclusive: true,
@@ -228,7 +229,7 @@ function flowCues({ line, facts, state, clock }) {
     const pain = state.lastPain;
     // The presenter moved on to describing the product straight after a pain, without asking about it.
     if (pain && !pain.probed) {
-      if (facts.isQuestion) pain.probed = true;
+      if (facts.isQuestion) { if (facts.asked.includes("pain") || similarity(line.text, pain.quote) > 0.1) pain.probed = true; } // "Can you hear me?" is not a probe
       else if (facts.pitch && wordCount(line.text) >= 20 && pain.repTurnsSince === 1) {
         pain.probed = true;
         cues.push(rule(line, { topic: "coach:missed-discovery", type: "coaching", title: "Go back to their problem",

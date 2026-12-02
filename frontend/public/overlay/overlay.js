@@ -33,7 +33,7 @@ async function poll() {
     const next = call?.id || null;
     if (next !== sessionId && (next || !finishing)) connect(next, call);
   } catch {
-    if (meetCode && sessionId) connect(null);
+    if (meetCode && sessionId && !finishing) connect(null); // keep the finished-call state so the report link can still appear
   }
 }
 setInterval(poll, 2000);
@@ -187,7 +187,7 @@ function render() {
   $("#engine").textContent = warning;
 
   const ask = live && intel && !intel.rep_identified && speakers.length > 1;
-  paint("#speakerPick", ask ? `<label>Which speaker is you? <select data-rep-speaker><option value="" disabled selected>Choose…</option>${
+  paint("#speakerPick", ask ? `<label>Which speaker are you? <select data-rep-speaker><option value="" disabled selected>Choose…</option>${
     speakers.map(item => `<option value="${esc(item.name)}">${esc(item.name)}</option>`).join("")}</select></label>` : "");
   $("#stateTile").hidden = !live || !intel || !speakers.length;
   if (live && intel) {

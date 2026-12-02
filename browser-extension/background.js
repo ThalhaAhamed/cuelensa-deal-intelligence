@@ -1,8 +1,23 @@
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 
+// Overlay tabs this extension opened. Tabs that were already open are never closed. Kept in session storage because
+// the service worker can restart while a call is running.
+async function ownedOverlays() {
+  return (await chrome.storage.session.get("ownedOverlays")).ownedOverlays || [];
+}
+async function claimOverlay(id) {
+  await chrome.storage.session.set({ ownedOverlays: [...new Set([...await ownedOverlays(), id])] });
+}
+async function releaseOverlay(id) {
+  const owned = await ownedOverlays();
+  if (!owned.includes(id)) return;
+  await chrome.storage.session.set({ ownedOverlays: owned.filter(item => item !== id) });
+  await chrome.tabs.remove(id).catch(() => {});
+}
+
 let privateLens;
-function closePrivateLens() {
-  privateLens?.close();
+function closePrivateLens(keepTab) {
+  privateLens?.close(keepTab);
 }
 
 function connectPrivateLens(meetId, pairing) {
@@ -12,12 +27,13 @@ function connectPrivateLens(meetId, pairing) {
   let timer, activeCue, previous;
   let closed = false;
 
-  function close() {
+  function close(keepTab) {
     if (closed) return;
     closed = true;
     clearTimeout(timer);
     if (privateLens === connection) privateLens = null;
     port.disconnect();
+    if (pairing.id !== keepTab) releaseOverlay(pairing.id);
   }
 
   async function poll() {
@@ -83,19 +99,28 @@ async function pair(meetId) {
   const url = new URL("/overlay/", workspaceOrigin);
   url.searchParams.set("meet", meetCode);
   const tabs = await chrome.tabs.query({ url: url.protocol + "//" + url.hostname + "/overlay/*" });
-  const overlay = tabs.find(tab => tab.url === url.href) || await chrome.tabs.create({ url: url.href, active: false });
-  for (let attempt = 0; attempt < 12; attempt++) {
-    const state = await chrome.tabs.get(overlay.id);
-    if (state.status === "complete") {
-      if (state.url !== url.href) throw new Error("Sign into Cuelensa in Chrome, then open Client Lens again.");
-      await chrome.scripting.executeScript({ target: { tabId: overlay.id }, files: ["source.js"] });
-      closePrivateLens();
-      await connectPrivateLens(meetId, { id: overlay.id, url: url.href, meetUrl: meet.url, meetCode });
-      return { ok: true };
-    }
-    await pause(350);
+  let overlay = tabs.find(tab => tab.url === url.href);
+  if (!overlay) {
+    overlay = await chrome.tabs.create({ url: url.href, active: false });
+    await claimOverlay(overlay.id);
   }
-  throw new Error("The Cuelensa cue feed is still loading. Try again in a moment.");
+  try {
+    for (let attempt = 0; attempt < 12; attempt++) {
+      const state = await chrome.tabs.get(overlay.id);
+      if (state.status === "complete") {
+        if (state.url !== url.href) throw new Error("Sign into Cuelensa in Chrome, then open Client Lens again.");
+        await chrome.scripting.executeScript({ target: { tabId: overlay.id }, files: ["source.js"] });
+        closePrivateLens(overlay.id); // pairing again with the same Meet keeps its overlay tab
+        await connectPrivateLens(meetId, { id: overlay.id, url: url.href, meetUrl: meet.url, meetCode });
+        return { ok: true };
+      }
+      await pause(350);
+    }
+    throw new Error("The Cuelensa cue feed is still loading. Try again in a moment.");
+  } catch (error) {
+    await releaseOverlay(overlay.id); // a failed pairing leaves no polling tab behind
+    throw error;
+  }
 }
 
 async function readCue(pair) {

@@ -107,6 +107,7 @@ test("profile, brief, document, toggle, compact overlay, report, and deletion wo
   await expect(lens).not.toBeChecked();
   await lens.check();
   await expect(lens).toBeChecked();
+  await expect(page.locator("#cuePanel")).toBeVisible(); // the PATCH has finished and the hidden tiles are back
   // Every live panel stays readable at each layout breakpoint.
   for (const width of [1440, 1000, 720, 360]) {
     await page.setViewportSize({ width, height: 800 });
@@ -245,4 +246,18 @@ test("settings preserve saved secrets and show database and MCP connection feedb
   expect(settings.options.MIA_GEMINI_LIVE_MODEL).toBe("gemini-flash-latest");
   expect(settings.configured.MIA_DOCS_MCP_TOKEN).toBeTruthy();
   expect(JSON.stringify(settings)).not.toContain("fictional-browser-fixture");
+
+  // Saving again with the token field blank keeps the configured token, and still never returns it.
+  await page.getByRole("button", { name: "Save settings", exact: true }).click();
+  await expect(page.locator("#settingsStatus")).not.toHaveText("Saving…");
+  const again = await (await request.get(origin + "/api/settings")).json();
+  expect(again.configured.MIA_DOCS_MCP_TOKEN).toBeTruthy();
+  expect(JSON.stringify(again)).not.toContain("fictional-browser-fixture");
+
+  // Removing a saved key does not discard unsaved edits to other fields.
+  await page.getByLabel("SQLite filename", { exact: true }).fill("unsaved.sqlite");
+  await page.locator('[data-remove-key="MIA_DOCS_MCP_TOKEN"]').click();
+  await expect(page.locator("#settingsStatus")).toHaveText("Key removed.");
+  await expect(page.getByLabel("SQLite filename", { exact: true })).toHaveValue("unsaved.sqlite");
+  expect((await (await request.get(origin + "/api/settings")).json()).configured.MIA_DOCS_MCP_TOKEN).toBeFalsy();
 });

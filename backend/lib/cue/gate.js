@@ -71,7 +71,8 @@ export class CueGate {
         && cue.sources.some((source) => candidate.sources.some((other) => other.quote === source.quote)))
       // The same heading again a few lines later.
       || newest.find((cue) => cue.type === candidate.type && candidate.lineId !== null && cue.lineId !== null
-        && Math.abs(candidate.lineId - cue.lineId) <= 5 && normalize(cue.title) === normalize(candidate.title))
+        && Math.abs(candidate.lineId - cue.lineId) <= 5 && normalize(cue.title) === normalize(candidate.title)
+        && !(candidate.technical && cue.technical && candidate.sources.length && cue.sources.length)) // sourced answers share a heading; the source tells them apart
       // The same advice in other words.
       || newest.find((cue) => candidate.say && cue.say && (similarity(cue.say, candidate.say) >= 0.6
         || (cue.type === candidate.type && similarity(`${cue.title} ${cue.say}`, `${candidate.title} ${candidate.say}`) >= 0.5)));
@@ -248,7 +249,7 @@ export class CueGate {
       if (now - cue.updated_at > ttl) events.push(...this.close(cue.id, "expired", "timeout").events);
     }
     this.held = this.held.filter((item) => {
-      if (now - item.heldAt <= this.config.holdMs) return true;
+      if (now - item.heldAt <= this.config.holdMs && now - item.evidenceAt <= this.config.staleMs) return true; // old evidence is not shown late
       this.drop("stale");
       return false;
     });

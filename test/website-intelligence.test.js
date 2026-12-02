@@ -80,10 +80,10 @@ test("crawl checks redirect origins and robots rules before loading restricted p
   };
   const fetchResource = async url => {
     requests.push(url.href);
-    assert.ok(pages[url.href], `Unexpected request: ${url.href}`);
-    return pages[url.href];
+    return pages[url.href] ?? { status: 404, headers: {}, body: null }; // the crawler may swallow an error thrown here
   };
   const result = await crawlWebsite("http://example.com", { fetchResource, pause: noPause });
+  assert.deepEqual(requests.filter(href => !pages[href]), [], "no request outside the fixture");
   assert.equal(result.indexed, 2);
   assert.equal(result.sections.integrations, undefined);
   assert.equal(result.sections.case_studies, undefined);
@@ -197,4 +197,14 @@ test("discovery questions cite the indexed facts they use and preserve general p
   assert.equal(live.sources[0].url, integration.url);
   assert.equal(live.sources[0].quote, integration.text);
   assert.equal(cuesFor({ ...turn, role: "rep" }).length, 0);
+});
+
+test("a valued robots directive does not hide the restrictions listed beside it", async () => {
+  const pages = {
+    "https://example.com/robots.txt": page("User-agent: *\nAllow: /\n"),
+    "https://example.com/": page('<p>Public overview of this company’s services for logistics teams.</p><a href="/products">Products</a>'),
+    "https://example.com/products": page("<p>Route scheduling across regions for dispatch teams.</p>", { "x-robots-tag": "max-snippet:0, noindex, nofollow" }),
+  };
+  const result = await crawlWebsite("https://example.com", { pause: noPause, fetchResource: async url => pages[url.href] ?? { status: 404, headers: {}, body: null } });
+  assert.doesNotMatch(JSON.stringify(result.sections), /Route scheduling/, "noindex applies although it follows max-snippet:0");
 });
